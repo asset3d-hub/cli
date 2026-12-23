@@ -77,6 +77,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = add("sync", "restore missing files listed in a project's lockfile")
     p.add_argument("--project", default=".", metavar="DIR", help="default: the current folder")
+    p.add_argument(
+        "--drop-replaced",
+        action="store_true",
+        help="remove versions the source no longer has from the lockfile",
+    )
 
     p = add("credits", "write CREDITS.md from a project's lockfile")
     p.add_argument("--project", default=".", metavar="DIR", help="default: the current folder")
@@ -116,7 +121,7 @@ def _run(hub: Hub, args: argparse.Namespace) -> dict[str, Any]:
         case "list":
             return hub.list()
         case "sync":
-            return hub.sync(args.project)
+            return hub.sync(args.project, drop_replaced=args.drop_replaced)
         case "credits":
             return hub.credits(args.project)
         case "gc":
@@ -190,6 +195,8 @@ def _print_list(out: dict[str, Any]) -> None:
 def _print_sync(out: dict[str, Any]) -> None:
     for item in out["restored"]:
         print(f"restored {item['id']}  {item['path']}")
+    for item in out["dropped"]:
+        print(f"dropped {item['id']} {item['revision']} from the lockfile")
     print(
         f"Checked {out['checked_files']} files, restored {len(out['restored'])}, "
         f"downloaded {human_bytes(out['downloaded_bytes'])}"

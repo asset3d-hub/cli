@@ -17,7 +17,7 @@ from filelock import FileLock, Timeout
 
 from .errors import AssetsUnavailableError, HubError, UsageError
 from .files import is_private, replace, write_text
-from .models import ASSET_SCHEMA, TYPES, is_safe_name, is_safe_path, split_id
+from .models import TYPES, is_manifest, is_safe_name, is_safe_path, split_id
 
 WORK_DIR = ".asset3d-hub"
 
@@ -91,14 +91,16 @@ class AssetStore:
         The list counts only while its lock is held, so one left by a crash has no effect.
         """
         record = self.root / WORK_DIR / "in-use" / f"{secrets.token_hex(8)}.json"
-        lock_file = record.with_suffix(".lock")
+        lock_file, draft = record.with_suffix(".lock"), record.with_suffix(".tmp")
         try:
             with self._lock(lock_file, -1):
                 try:
-                    record.write_text(json.dumps(list(asset_ids)), "utf-8")
-                    self.share(record)
+                    # Appears complete and readable, because another process may be looking right now.
+                    draft.write_text(json.dumps(list(asset_ids)), "utf-8")
+                    self.install(draft, record)
                     yield
                 finally:
+                    draft.unlink(missing_ok=True)
                     record.unlink(missing_ok=True)
         finally:
             lock_file.unlink(missing_ok=True)
@@ -135,20 +137,30 @@ class AssetStore:
             self.share(folder)
 
     def share(self, path: Path) -> None:
-        """Give the group the access it has on the root. Never takes access away."""
+        """Give the root's group the access it has on the root. Never takes access away."""
         if os.name != "posix":
             return
-        group = stat.S_IMODE(self.root.stat().st_mode) & 0o070
+        root = self.root.stat()
+        group = stat.S_IMODE(root.st_mode) & 0o070
         # Through a descriptor, so that nobody can swap in a link between the check and the change.
         handle = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         try:
             info = os.fstat(handle)
-            mode = stat.S_IMODE(info.st_mode)
-            wanted = mode | (group if stat.S_ISDIR(info.st_mode) else group & 0o060)
-            if wanted != mode:
-                if not stat.S_ISDIR(info.st_mode) and not is_private(info):
-                    raise HubError(f"Another user is changing {path}, so it was left alone.", path=str(path))
-                os.fchmod(handle, wanted)
+            mode, folder = stat.S_IMODE(info.st_mode), stat.S_ISDIR(info.st_mode)
+            wanted = mode | (group if folder else group & 0o060)
+            other_group = info.st_gid != root.st_gid
+            if other_group and folder:
+                wanted |= stat.S_ISGID  # what is created inside then gets the right group by itself
+            if wanted == mode and not other_group:
+                return
+            if not folder and not is_private(info):
+                raise HubError(f"Another user is changing {path}, so it was left alone.", path=str(path))
+            if other_group:
+                try:
+                    os.fchown(handle, -1, root.st_gid)
+                except OSError:
+                    return  # we aren't in that group, and must not give access to a different one
+            os.fchmod(handle, wanted)
         finally:
             os.close(handle)
 
@@ -164,9 +176,7 @@ class AssetStore:
             data = json.loads((asset_dir / "asset.json").read_text("utf-8"))
         except (FileNotFoundError, NotADirectoryError, ValueError):
             return None
-        if not isinstance(data, dict) or data.get("schema") != ASSET_SCHEMA:
-            return None
-        return data
+        return data if is_manifest(data) else None
 
     def save(self, asset_dir: Path, manifest: dict[str, Any]) -> None:
         self.make_dir(asset_dir)

@@ -14,7 +14,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from asset3d_hub import HubError, SourceError, UsageError
+from asset3d_hub import ChecksumError, Hub, HubError, SourceError, UsageError
 from asset3d_hub import hub as hub_module
 from asset3d_hub.http import Http
 from asset3d_hub.index import Index
@@ -33,6 +33,10 @@ def fake_engine(monkeypatch):
         class Engine:
             def __init__(self, executable):
                 pass
+
+            def check(self, scene, target):
+                if target == "Missing":
+                    raise UsageError("no such object")
 
             def import_assets(self, scene, assets, target):
                 action(assets)
@@ -388,3 +392,224 @@ def test_archive_with_unbounded_compression_is_refused(tmp_path):
 def test_lockfile_urls_must_be_plain(hub, asset_id, url, path, ok):
     provider = hub._provider(asset_id.partition(":")[0])
     assert provider.owns_file(asset_id, {"url": url, "path": path, "archive_member": path}) is ok
+
+
+# Lockfiles whose assets changed
+
+
+def lose_library(hub):
+    for folder in ("ambientcg", "polyhaven"):
+        shutil.rmtree(hub.settings.assets / folder, ignore_errors=True)
+
+
+def test_a_replaced_asset_does_not_block_the_others(hub, web, project):
+    hub.get([OTHER, MATERIAL], project=project)
+    old = json.loads((project / "asset3d-hub.lock.json").read_text("utf-8"))["assets"][0]["revision"]
+    lose_library(hub)
+    web.version["Facade021A"] = "new9"
+    with pytest.raises(ChecksumError, match="--drop-replaced") as caught:
+        hub.sync(project)
+    assert [f["id"] for f in caught.value.details["failed"]] == [OTHER]
+    assert {f["id"] for f in caught.value.details["restored"]} == {MATERIAL}
+
+    hub.get(OTHER, project=project)
+    out = hub.sync(project, drop_replaced=True)
+    assert out["dropped"] == [{"id": OTHER, "revision": old}]
+    assert out["warnings"]
+    assert hub.sync(project)["dropped"] == []
+    lock = json.loads((project / "asset3d-hub.lock.json").read_text("utf-8"))
+    assert [a["revision"] for a in lock["assets"] if a["id"] == OTHER] == ["new9"]
+
+
+def test_only_replaced_versions_are_dropped(hub, web, project):
+    hub.get([OTHER, MATERIAL], project=project)
+    before = (project / "asset3d-hub.lock.json").read_bytes()
+    lose_library(hub)
+    web.zip_override["Facade021A_2K-JPG.zip"] = b"not a zip"
+    web.down = {"dl.polyhaven.org"}
+    with pytest.raises(ChecksumError) as caught:
+        hub.sync(project, drop_replaced=True)
+    assert len(caught.value.details["failed"]) == 2
+    assert (project / "asset3d-hub.lock.json").read_bytes() == before
+
+
+def test_sync_starts_again_if_it_resumed_another_version(hub, web, project):
+    hub.get(OTHER, project=project)
+    lose_library(hub)
+    url = "https://ambientcg.com/get?file=Facade021A_2K-JPG.zip"
+    part = hub._library()[0].temp_dir(OTHER) / f"{hashlib.sha256(url.encode()).hexdigest()[:16]}.part"
+    part.parent.mkdir(parents=True)
+    part.write_bytes(b"x" * 1000)
+    assert hub.sync(project)["restored"]
+
+
+def test_lockfile_asset_without_files_is_refused(hub, project):
+    hub.get(MATERIAL, project=project)
+    path = project / "asset3d-hub.lock.json"
+    lock = json.loads(path.read_text("utf-8"))
+    lock["assets"][0]["files"] = []
+    path.write_text(json.dumps(lock), "utf-8")
+    with pytest.raises(UsageError, match="no files"):
+        hub.sync(project)
+
+
+# Working offline
+
+
+def test_offline_work_gives_up_quickly_and_once(make_hub, web, monkeypatch):
+    ids = [OTHER, MATERIAL, "polyhaven:venice_sunset"]
+    first = make_hub()
+    first.get(ids)
+    first.close()
+    for file in (first.settings.essentials / "cache").glob("*/catalog.json"):
+        data = json.loads(file.read_text("utf-8"))
+        file.write_text(json.dumps({**data, "fetched_at": data["fetched_at"] - 2 * 86400}), "utf-8")
+    waits = []
+    monkeypatch.setattr(Http.__init__, "__defaults__", (None, None, waits.append))
+    web.down = {"api.polyhaven.com", "ambientcg.com"}
+    hub = make_hub()
+    out = hub.get(ids)
+    assert out["downloaded_bytes"] == 0
+    assert sum(waits) < 4
+    assert len([w for w in out["warnings"] if "day-old" in w]) == 2
+
+    web.down = set()  # it recovers without a new Hub
+    assert not hub.search("asphalt", refresh=True)["warnings"]
+
+
+# Libraries that others write to
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"files": None},
+        {"name": None},
+        {"files": [{}]},
+        {"license": None},
+        {"files": [{"path": "a", "url": "u", "sha256": "s", "role": "r", "bytes": 1, "resolution": "big"}]},
+    ],
+)
+def test_a_malformed_manifest_is_skipped(make_hub, tmp_path, bad):
+    hub = make_hub()
+    folder = Path(hub.get(MATERIAL)["assets"][0]["directory"])
+    broken = folder.parents[1] / "broken" / "r1"
+    broken.mkdir(parents=True)
+    manifest = json.loads((folder / "asset.json").read_text("utf-8"))
+    manifest |= {"id": "polyhaven:broken", "revision": "r1", **bad}
+    (broken / "asset.json").write_text(json.dumps(manifest), "utf-8")
+    out = hub.reindex()
+    assert out["assets"] == 1
+    assert "broken" in out["warnings"][0]
+    assert len(make_hub(essentials=tmp_path / "new").list()["assets"]) == 1
+
+
+def test_list_shows_what_other_users_changed(make_hub, tmp_path):
+    ours, theirs = make_hub(), make_hub(essentials=tmp_path / "theirs")
+    ours.get(MATERIAL)
+    assert len(theirs.list()["assets"]) == 1
+    ours.get(OTHER)
+    assert len(theirs.list()["assets"]) == 2
+    ours.gc(id=MATERIAL, apply=True)
+    assert [a["id"] for a in theirs.list()["assets"]] == [OTHER]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Unix groups")
+def test_new_files_get_the_librarys_group(make_hub, tmp_path):
+    group = next((g for g in os.getgroups() if g != os.getegid()), None)
+    if group is None:
+        pytest.skip("this user is in only one group")
+    root = tmp_path / "shared"
+    root.mkdir()
+    os.chown(root, -1, group)
+    root.chmod(0o775)
+    make_hub(assets=root).get([MATERIAL, OTHER])
+    for path in root.rglob("*"):
+        assert path.stat().st_gid == group, path
+        assert path.stat().st_mode & 0o060 == 0o060, path
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Unix groups")
+def test_access_is_not_given_to_a_different_group(hub, monkeypatch):
+    def refuse(*args):
+        raise PermissionError
+
+    def other_group(handle):
+        info = path.stat()
+        return os.stat_result((*info[:5], info.st_gid + 1, *info[6:]))
+
+    store = hub._library()[0]
+    store.root.chmod(0o775)
+    path = store.root / "file"
+    path.write_text("x", "utf-8")
+    path.chmod(0o600)
+    monkeypatch.setattr(os, "fstat", other_group)
+    monkeypatch.setattr(os, "fchown", refuse)
+    store.share(path)
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
+def test_assets_in_use_are_listed_in_one_step(hub, monkeypatch):
+    store = hub._library()[0]
+    seen = []
+    real = Path.write_text
+
+    def write(path, *args, **kwargs):
+        out = real(path, *args, **kwargs)
+        seen.append(store.in_use())  # another process looks before the list is ready
+        return out
+
+    monkeypatch.setattr(Path, "write_text", write)
+    with store.using([MATERIAL]):
+        assert store.in_use() == {MATERIAL}
+    assert seen == [set()]
+    assert not list((store.root / ".asset3d-hub" / "in-use").iterdir())
+
+
+# Settings, maps and imports
+
+
+def test_moving_essentials_back_keeps_the_current_settings(tmp_path):
+    old, new = tmp_path / "old", tmp_path / "new"
+    old.mkdir()
+    new.mkdir()
+    with Hub() as hub:
+        hub.config_set("assets", str(old))
+        hub.config_set("essentials", str(tmp_path / "fast"))
+    with Hub() as hub:
+        hub.config_set("assets", str(new))
+        hub.config_set("app_name", "MyApp")
+        out = hub.config_set("essentials", "")
+    assert str(old) in out["warnings"][0]
+    with Hub() as hub:
+        values = {k: v["value"] for k, v in hub.config()["settings"].items()}
+    assert values["assets"] == str(new)
+    assert values["app_name"] == "MyApp"
+    assert values["essentials"] == str(tmp_path / "default" / "essentials")
+
+
+def test_missing_maps_are_reported(hub):
+    out = hub.get(MATERIAL, maps=["roughness", "Emission", "opacity"])
+    assert "emission, opacity" in out["warnings"][0]
+    assert not hub.get(MATERIAL, maps=["all"])["warnings"]
+    with pytest.raises(UsageError, match="only applies to materials"):
+        hub.get("polyhaven:venice_sunset", maps=["normal"])
+
+
+def test_import_mistakes_are_found_before_downloading(make_hub, web, project, fake_engine, tmp_path):
+    with pytest.raises(HubError, match="Blender was not found"):
+        make_hub(blender=str(tmp_path / "nothing")).import_assets(MATERIAL, project / "s.blend")
+    fake_engine(lambda assets: None)
+    with pytest.raises(UsageError, match="no such object"):
+        make_hub().import_assets(MATERIAL, project / "s.blend", object="Missing")
+    assert not web.downloads()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="needs symbolic links")
+def test_a_linked_scene_is_refused(hub, web, project, fake_engine):
+    fake_engine(lambda assets: None)
+    (project / "real.blend").write_bytes(b"x")
+    (project / "s.blend").symlink_to(project / "real.blend")
+    with pytest.raises(UsageError, match=r"real\.blend"):
+        hub.import_assets(MATERIAL, project / "s.blend")
+    assert not web.downloads()

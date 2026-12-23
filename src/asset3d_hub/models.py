@@ -153,6 +153,32 @@ def is_safe_path(path: str) -> bool:
     )
 
 
+def is_manifest(data: Any) -> bool:
+    """Whether data from an ``asset.json`` has the shape we rely on. Others may have written it."""
+    try:
+        license, archives = data["license"], data.get("archives", {})
+        return (
+            data["schema"] == ASSET_SCHEMA
+            and all(isinstance(data[key], str) for key in ("id", "revision", "type", "name"))
+            and all(isinstance(license[key], str) for key in ("spdx", "attribution"))
+            and "size_m" in data
+            and isinstance(data["files"], list)
+            and all(_is_file_record(file) for file in data["files"])
+            and all(is_safe_path(name) for item in archives.values() for name in item["members"])
+        )
+    except (KeyError, TypeError, AttributeError):
+        return False
+
+
+def _is_file_record(file: dict[str, Any]) -> bool:
+    return (
+        all(isinstance(file[key], str) for key in ("path", "url", "sha256", "role"))
+        and is_safe_path(file["path"])
+        and type(file["bytes"]) is int
+        and (file.get("resolution") is None or resolution_key(file["resolution"]) > 0)
+    )
+
+
 def resolution_key(resolution: str) -> int:
     match = re.fullmatch(r"(\d+)k", resolution)
     return int(match[1]) if match else 0

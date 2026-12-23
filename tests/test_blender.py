@@ -170,3 +170,36 @@ def test_a_blender_in_the_current_folder_is_not_used(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", ".")
     with pytest.raises(EngineError, match="not found"):
         Blender(None).import_assets(tmp_path / "s.blend", [], None)
+
+
+def test_replaced_worlds_and_materials_stay_in_the_file(tmp_path, material, model):
+    def sky(name):
+        files = [{"path": png(tmp_path / f"{name}.png", (9, 9, 99)), "role": "environment"}]
+        return asset("hdri", name, files)
+
+    scene = tmp_path / "scene.blend"
+    engine = Blender(None)
+    out = engine.import_assets(scene, [model, sky("Day"), sky("Night")], None)
+    assert out["created"]["worlds"] == ["Day", "Night"]
+    assert "Day" in out["warnings"][0]
+    out = engine.import_assets(scene, [material], "Tri")
+    assert "Skin" in out["warnings"][0]
+    assert not [w for w in engine.import_assets(scene, [material], "Tri")["warnings"] if "replaced" in w]
+
+    show = "import bpy; print('RESULT', sorted(w.name for w in bpy.data.worlds))"
+    command = ["blender", "-b", "--factory-startup", str(scene), "--python-expr", show]
+    assert "['Day', 'Night']" in subprocess.run(command, capture_output=True, text=True, check=True).stdout
+    seen = inspect(scene)
+    assert seen["world"] == "Night"
+    assert seen["materials"] == ["Skin", "Test Stone"]
+
+
+def test_check_finds_a_wrong_object_name(tmp_path, model):
+    scene = tmp_path / "scene.blend"
+    engine = Blender(None)
+    engine.import_assets(scene, [model], None)
+    before = scene.read_bytes()
+    engine.check(scene, "Tri")
+    with pytest.raises(UsageError, match="no object named"):
+        engine.check(scene, "Nope")
+    assert scene.read_bytes() == before

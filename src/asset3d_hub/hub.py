@@ -44,9 +44,17 @@ from .storage import AssetStore, digest, folder_size
 
 GC_WARNING = (
     "Scenes that use these files will show missing textures until you run `asset3d-hub sync`. "
-    "Projects this machine doesn't know about can't be checked."
+    "Projects it doesn't know about, such as those of other users or machines, can't be checked."
 )
 PathLike = str | os.PathLike[str]
+
+
+class ReplacedError(ChecksumError):
+    """The source has a different file now, so a version in a lockfile can't be restored."""
+
+
+class DamagedArchiveError(ChecksumError):
+    """What was downloaded isn't a readable zip. That says nothing about what the source offers."""
 
 
 class Hub:
@@ -252,11 +260,11 @@ class Hub:
     ) -> tuple[list[tuple[Path, dict[str, Any], list[dict[str, Any]], int]], list[str]]:
         if not ids:
             raise UsageError("No asset ids given.")
-        maps = [maps] if isinstance(maps, str) else maps
+        maps = [maps] if isinstance(maps, str) else list(maps) if maps is not None else None
         request = Request(
             parse_resolution(res) if res else None,
             format.lower().lstrip(".") if format else None,
-            parse_maps(list(maps)) if maps is not None else None,
+            parse_maps(maps) if maps is not None else None,
         )
         warnings = list(self._load_warnings)
         entries = [self._entry(asset_id, warnings) for asset_id in ids]
@@ -265,7 +273,14 @@ class Hub:
             return self._fetch(entry, request, warnings)
 
         with self._pool(PARALLEL_DOWNLOADS) as pool:
-            return list(pool.map(fetch, entries)), warnings
+            fetched = list(pool.map(fetch, entries))
+        for _, manifest, used, _ in fetched:
+            if missing := missing_maps(maps, used):
+                warnings.append(
+                    f"{manifest['id']} doesn't have these maps at this resolution and format: "
+                    f"{', '.join(missing)}."
+                )
+        return fetched, warnings
 
     def _fetch(
         self, entry: CatalogEntry, request: Request, warnings: list[str]
@@ -436,9 +451,7 @@ class Hub:
 
         selected: dict[str, str] = {}
         for file in used:
-            role = file["role"]
-            if role == "normal" and file.get("normal_convention") == "directx":
-                role = "normal_dx"
+            role = map_name(file)
             if role == "other":
                 role = f"other:{file.get('source_key', file['path'])}"
             if role != "dependency":
@@ -499,8 +512,12 @@ class Hub:
             "warnings": list(self._load_warnings),
         }
 
-    def sync(self, project: PathLike = ".") -> dict[str, Any]:
-        """Restore every file in the project's lockfile that is missing or damaged, and check its checksum."""
+    def sync(self, project: PathLike = ".", *, drop_replaced: bool = False) -> dict[str, Any]:
+        """Restore every file in the project's lockfile that is missing or damaged, and check its checksum.
+
+        If some assets can't be restored, the others still are, and then an error lists the failures. With
+        ``drop_replaced``, versions that the source no longer has are removed from the lockfile instead.
+        """
         folder, data = self._read_project(project)
         store, index = self._library()
         out: dict[str, Any] = {
@@ -508,15 +525,42 @@ class Hub:
             "checked_files": 0,
             "restored": [],
             "downloaded_bytes": 0,
+            "dropped": [],
         }
+        failures: list[tuple[dict[str, Any], HubError]] = []
         with store.using(a["id"] for a in data["assets"]):
             for asset in data["assets"]:
-                restored, count = self._sync_asset(asset)
+                try:
+                    restored, count = self._sync_asset(asset)
+                except (ChecksumError, SourceError) as exc:
+                    gone = isinstance(exc, ReplacedError) or exc.details.get("status") in (404, 410)
+                    if gone and drop_replaced:
+                        out["dropped"].append({"id": asset["id"], "revision": asset["revision"]})
+                    else:
+                        failures.append((asset, exc))
+                    continue
                 out["checked_files"] += len(asset["files"])
                 out["restored"] += [{"id": asset["id"], "path": path} for path in restored]
                 out["downloaded_bytes"] += count
+            warnings = list(self._load_warnings)
+            if out["dropped"]:
+                data = self._drop_from_project(folder, out["dropped"])
+                warnings.append(
+                    "Scenes that use the dropped versions may miss textures. Import those assets again."
+                )
             index.record_project(folder, [(a["id"], a["revision"]) for a in data["assets"]])
-        return {**out, "warnings": list(self._load_warnings)}
+        if failures:
+            raise sync_error(failures, out)
+        return {**out, "warnings": warnings}
+
+    def _drop_from_project(self, folder: Path, dropped: list[dict[str, str]]) -> dict[str, Any]:
+        with self._file_lock(folder):
+            _, data = self._read_project(folder)  # another command may have added to it by now
+            credits.check(folder)
+            data = lockfile.without(data, {(d["id"], d["revision"]) for d in dropped})
+            lockfile.write(folder, data)
+            credits.write(folder, credits.rows(data, self._page_url))
+        return data
 
     def _sync_asset(self, asset: dict[str, Any]) -> tuple[list[str], int]:
         store, index = self._library()
@@ -561,7 +605,16 @@ class Hub:
                 records: list[tuple[Path, dict[str, Any]]] = []
                 archives: dict[str, Any] = {}
                 for url, files in by_url.items():
-                    count, found, archive = self._restore(provider, http, temp, asset, url, files)
+                    part = temp / f"{hashlib.sha256(url.encode()).hexdigest()[:16]}.part"
+                    resumed = part.exists()
+                    try:
+                        count, found, archive = self._restore(provider, http, part, asset, url, files)
+                    except ChecksumError:
+                        part.unlink(missing_ok=True)
+                        if not resumed:
+                            raise
+                        # What was resumed may have been from another version, so start again, once.
+                        count, found, archive = self._restore(provider, http, part, asset, url, files)
                     transferred += count
                     records += found
                     archives |= archive
@@ -584,7 +637,7 @@ class Hub:
         self,
         provider: Provider,
         http: Http,
-        temp: Path,
+        part: Path,
         asset: dict[str, Any],
         url: str,
         files: list[dict[str, Any]],
@@ -592,7 +645,6 @@ class Hub:
         """Download one lockfile URL and prove that the result is what the lockfile describes."""
         specs = [provider.describe(http, asset["id"], asset["type"], f) for f in files]
         in_archive = any(f.get("archive_member") for f in files)
-        part = temp / f"{hashlib.sha256(url.encode()).hexdigest()[:16]}.part"
         replaced = f"The source has replaced {asset['id']}, so the version in the lockfile can't be restored."
         try:
             count, _ = http.download(url, part, None if in_archive else files[0]["bytes"])
@@ -600,17 +652,17 @@ class Hub:
             if in_archive:
                 names = archive_members(part)
                 archive = {url: {"bytes": part.stat().st_size, "members": names}}
-                found = extract(part, temp, specs)
+                found = extract(part, part.parent, specs)
                 part.unlink()
             else:
                 found = [(part, specs[0].to_manifest(part.stat().st_size, digest(part, "sha256")[0]))]
+        except DamagedArchiveError as exc:
+            raise ChecksumError(f"{asset['id']} can't be restored. {exc.message}", id=asset["id"]) from exc
         except ChecksumError as exc:
-            shutil.rmtree(temp, ignore_errors=True)
-            raise ChecksumError(f"{replaced} {exc.message}", id=asset["id"], **exc.details) from exc
+            raise ReplacedError(f"{replaced} {exc.message}", id=asset["id"], **exc.details) from exc
         for (_, record), file in zip(found, files, strict=True):
             if record["sha256"] != file["sha256"]:
-                shutil.rmtree(temp, ignore_errors=True)
-                raise ChecksumError(
+                raise ReplacedError(
                     f"{replaced} The checksum of {file['path']} doesn't match.",
                     id=asset["id"],
                     path=file["path"],
@@ -658,6 +710,8 @@ class Hub:
                 if not scene.is_dir()
                 else f"{scene} is a folder."
             )
+        if scene.is_symlink():
+            raise UsageError(f"{scene} is a link. Give the real file instead: {scene.resolve()}")
         folder = self._writable_project(project if project is not None else scene.parent)
         point = next(iter(entry_points(group="asset3d_hub.engines", name=engine)), None)
         if point is None:
@@ -668,6 +722,8 @@ class Hub:
             types = [self._entry(asset_id, warnings).type for asset_id in ids]
             if types.count("material") != 1:
                 raise UsageError("--object needs exactly one material among the ids.")
+        program = point.load()(self.settings.blender)
+        program.check(scene, object)
         with self._library()[0].using(ids):
             fetched, more = self._fetch_all(ids, res, None, None)
             warnings = list(dict.fromkeys(warnings + more))
@@ -681,7 +737,7 @@ class Hub:
             ]
             self._progress(f"Importing into {scene.name}")
             with self._file_lock(scene):
-                result = point.load()(self.settings.blender).import_assets(scene, assets, object)
+                result = program.import_assets(scene, assets, object)
             imported = []
             for item, (_, manifest, _, count) in zip(result["imported"], fetched, strict=True):
                 extra = {"name": manifest["name"], "size_m": manifest["size_m"], "downloaded_bytes": count}
@@ -699,8 +755,9 @@ class Hub:
     # Library
 
     def list(self) -> dict[str, Any]:
-        """What is in the library."""
+        """What is in the library. Looks at the disk, because other users can change a shared library."""
         store, index = self._library()
+        index.rebuild(store.scan())
         assets = []
         for row in index.assets():
             row["path"] = str(store.root / row["path"])
@@ -723,7 +780,11 @@ class Hub:
                 "use which assets is lost: run `asset3d-hub sync` in each project before using gc."
             )
             store, index = self._library()
-        return {"assets": index.rebuild(store.scan()), "path": str(store.root), "warnings": warnings}
+        found = list(store.scan())
+        known = {folder / "asset.json" for folder, _ in found}
+        for file in sorted(set(store.root.glob("*/*/*/*/asset.json")) - known):
+            warnings.append(f"Ignored {file}, which is damaged or in the wrong folder.")
+        return {"assets": index.rebuild(found), "path": str(store.root), "warnings": warnings}
 
     def gc(
         self,
@@ -849,9 +910,10 @@ class Hub:
 
     def config_set(self, key: str, value: str) -> dict[str, Any]:
         """Save a setting. An empty value restores the default. Paths apply to the next ``Hub``."""
-        self.settings.set(key, value)
+        warnings = self.settings.set(key, value)
         self._close_library()
         out = self.config()
+        out["warnings"] += warnings
         origin = out["settings"][key]["origin"]
         if value and origin in ("argument", "environment"):
             out["warnings"].append(f"The new value is saved, but the {origin} still overrides it.")
@@ -891,6 +953,34 @@ def new_manifest(entry: CatalogEntry, label: str, revision: str) -> dict[str, An
     }
 
 
+def map_name(file: dict[str, Any]) -> str:
+    """What ``maps`` calls this file's role."""
+    directx = file["role"] == "normal" and file.get("normal_convention") == "directx"
+    return "normal_dx" if directx else file["role"]
+
+
+def missing_maps(asked: list[str] | None, used: list[dict[str, Any]]) -> list[str]:
+    """Maps that were asked for by name but not found. ``default`` and ``all`` mean whatever there is."""
+    found = {map_name(file) for file in used} | {"default", "all"}
+    if "packed_arm" in found:
+        found.add("roughness")  # fetched instead of a separate roughness map
+    return [name for name in dict.fromkeys(m.strip().lower() for m in asked or []) if name not in found]
+
+
+def sync_error(failures: list[tuple[dict[str, Any], HubError]], out: dict[str, Any]) -> HubError:
+    """One error for every asset that couldn't be restored."""
+    kind = ChecksumError if any(isinstance(exc, ChecksumError) for _, exc in failures) else SourceError
+    message = " ".join(exc.message for _, exc in failures)
+    if any(isinstance(exc, ReplacedError) for _, exc in failures):
+        message += " Import the asset again to get the new version, then run sync with --drop-replaced."
+    details = dict(failures[0][1].details) if len(failures) == 1 else {}
+    failed = [{"id": a["id"], "revision": a["revision"], "message": exc.message} for a, exc in failures]
+    return kind(
+        f"{message} Everything else in the lockfile is in place.",
+        **{**details, "failed": failed, "restored": out["restored"], "dropped": out["dropped"]},
+    )
+
+
 def unique(ids: str | Iterable[str]) -> list[str]:
     return [ids] if isinstance(ids, str) else list(dict.fromkeys(ids))
 
@@ -913,7 +1003,7 @@ def archive_members(archive: Path) -> list[str]:
             names = [i.orig_filename for i in file.infolist() if not i.is_dir()]
     except (zipfile.BadZipFile, OSError) as exc:
         archive.unlink(missing_ok=True)
-        raise ChecksumError(f"The downloaded archive is damaged: {exc}") from exc
+        raise DamagedArchiveError(f"The downloaded archive is damaged: {exc}") from exc
     for name in names:
         if not is_safe_path(name):
             archive.unlink(missing_ok=True)
@@ -952,7 +1042,7 @@ def extract(archive: Path, temp: Path, specs: list[FileSpec]) -> list[tuple[Path
         raise ChecksumError(f"The archive no longer has {exc}.") from exc
     except (zipfile.BadZipFile, zlib.error, EOFError) as exc:
         archive.unlink(missing_ok=True)
-        raise ChecksumError(f"The downloaded archive is damaged: {exc}") from exc
+        raise DamagedArchiveError(f"The downloaded archive is damaged: {exc}") from exc
     return out
 
 

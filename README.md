@@ -37,7 +37,7 @@ that adds a ground and a camera and renders it.
 | `get ID... [--res 2k] [--format F] [--maps ROLE,...] [--project DIR]` | Download into the library |
 | `import ID... --into scene.blend [--res 2k] [--object NAME] [--project DIR]` | Download and add to a Blender scene |
 | `list` | Show the library |
-| `sync [--project DIR]` | Restore missing files from a project's lockfile |
+| `sync [--project DIR] [--drop-replaced]` | Restore missing files from a project's lockfile |
 | `credits [--project DIR]` | Write `CREDITS.md` |
 | `gc [--unused-for 30d] [--id ID] [--partial] [--include-used] [--apply]` | Show what could be deleted; delete with `--apply` |
 | `reindex` | Rebuild the index from the files on disk |
@@ -57,7 +57,7 @@ Every command takes `--json`. Exit codes are listed in `asset3d-hub --help`.
 asset3d-hub config set assets /big/disk/assets3d
 ```
 
-The folder has to exist, and it can be shared by a Unix group. If its disk isn't mounted, commands stop instead of
+The folder has to exist. To share it, make it writable for a Unix group that everyone is in. If its disk isn't mounted, commands stop instead of
 starting an empty library. Settings also come from options (`--assets`) and environment variables
 (`ASSET3D_HUB_ASSETS`). The others are `blender` (the program to run) and `app_name`.
 

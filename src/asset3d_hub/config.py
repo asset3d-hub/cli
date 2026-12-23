@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
@@ -106,14 +105,15 @@ class Settings:
             for s in [getattr(self, f"_{key}")]
         }
 
-    def set(self, key: str, value: str) -> None:
-        """Save a setting. An empty value restores the default."""
+    def set(self, key: str, value: str) -> list[str]:
+        """Save a setting. An empty value restores the default. Returns warnings."""
+        warnings: list[str] = []
         if key not in KEYS:
             raise UsageError(f"Unknown setting {key!r}.", choices=list(KEYS))
         if key == "app_name" and value and not _APP_NAME.fullmatch(value):
             raise UsageError(f"Invalid app_name {value!r}. Use a name such as MyApp or MyApp/1.2.")
         if key == "essentials":
-            self._set_essentials(value)
+            warnings = self._set_essentials(value)
         else:
             if key == "assets" and value:
                 value = str(_absolute(value))
@@ -126,8 +126,9 @@ class Settings:
             config = {**self._config, key: value}
             _write(self.config_file, {k: v for k, v in config.items() if v})
         self.reload()
+        return warnings
 
-    def _set_essentials(self, value: str) -> None:
+    def _set_essentials(self, value: str) -> list[str]:
         target = _absolute(value) if value else default_essentials()
         old_index, new_index = self.essentials / "index.sqlite3", target / "index.sqlite3"
         if old_index.exists() and new_index != old_index:
@@ -135,15 +136,14 @@ class Settings:
             with closing(Index(old_index, self.assets)) as old, closing(Index(new_index, self.assets)) as new:
                 old.check()
                 new.carry_over(old_index)
-        pointer = _read(self._pointer_file)
-        pointer.pop("essentials", None)
+        # Carry the other settings over too. The target may have old ones, from before an earlier move.
+        warnings = []
+        settings = {k: v for k, v in self._config.items() if k != "essentials"}
+        replaced = {k: v for k, v in _read(target / "config.json").items() if k != "essentials"}
+        if replaced and replaced != settings:
+            values = ", ".join(f"{k}={v}" for k, v in replaced.items())
+            warnings.append(f"{target} already had settings, which the current ones replaced: {values}.")
+        _write(target / "config.json", settings)
         if target != default_essentials():
-            target.mkdir(parents=True, exist_ok=True)
-            # Carry the other settings over, so moving essentials doesn't silently reset them.
-            if not (target / "config.json").exists() and self.config_file.exists():
-                shutil.copyfile(self.config_file, target / "config.json")
-                moved = _read(target / "config.json")
-                moved.pop("essentials", None)
-                _write(target / "config.json", moved)
-            pointer["essentials"] = str(target)
-        _write(self._pointer_file, pointer)
+            _write(self._pointer_file, {**_read(self._pointer_file), "essentials": str(target)})
+        return warnings

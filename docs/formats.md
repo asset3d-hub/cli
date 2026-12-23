@@ -169,18 +169,18 @@ Lives in the project and is meant to be committed. `import` and `get --project` 
 
 - Files from an ambientCG zip also have `archive_member`, as in the manifest.
 - An asset can appear once per revision, because older scenes keep using the older files.
-
 - No absolute paths or machine details, so it is portable and safe to commit.
 - `CREDITS.md` is generated from it.
-- If the source has replaced a file, the checksum won't match. `sync` stops and reports it rather than
-  silently using the new version.
+- If the source has replaced a file, the checksum won't match. `sync` restores everything else, then reports it
+  and fails, rather than silently using the new version. `sync --drop-replaced` removes such versions from the
+  lockfile.
 
 ## 4. Cleanup
 
 Manual only. `asset3d-hub gc` prints what would be deleted, which known projects use it, and:
 
 > Scenes that use these files will show missing textures until you run `asset3d-hub sync`.
-> Projects this machine doesn't know about can't be checked.
+> Projects it doesn't know about, such as those of other users or machines, can't be checked.
 
 Nothing is deleted without `--apply`.
 

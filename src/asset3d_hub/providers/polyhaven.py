@@ -125,6 +125,8 @@ class PolyHaven:
     def _hdri(
         self, asset_id: str, files: dict[str, Any], request: Request
     ) -> tuple[list[FileSpec], str | None]:
+        if request.maps is not None:
+            raise UsageError(f"{asset_id} is an HDRI. --maps only applies to materials.")
         fmt = request.format or "exr"
         tree = files.get("hdri") or {}
         _check_format(asset_id, fmt, {f for formats in tree.values() for f in formats})

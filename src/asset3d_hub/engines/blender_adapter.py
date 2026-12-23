@@ -52,7 +52,17 @@ def load_image(file):
 # HDRI
 
 
-def import_hdri(asset, scene):
+def keep(blocks, warnings, what):
+    """Blender doesn't save what nothing uses, so protect what an import replaces."""
+    kept = [b for b in blocks if b.library is None]
+    for block in kept:
+        block.use_fake_user = True
+    if kept:
+        names = ", ".join(b.name for b in kept)
+        warnings.append(f"{what} {names}, still in the file but no longer used there.")
+
+
+def import_hdri(asset, scene, warnings):
     world = tagged(bpy.data.worlds, asset)
     if world is None:
         world = bpy.data.worlds.new(asset["name"])
@@ -73,6 +83,10 @@ def import_hdri(asset, scene):
         links.new(texture.outputs["Color"], background.inputs["Color"])
         links.new(background.outputs["Background"], output.inputs["Surface"])
         tag(world, asset)
+    # Two HDRIs in one import, or a later one, must not make this one disappear.
+    world.use_fake_user = True
+    if scene.world and scene.world != world:
+        keep([scene.world], warnings, f"{world.name} replaced the scene's world:")
     scene.world = world
     return {"world": world.name}
 
@@ -188,6 +202,9 @@ def import_material(asset, target, warnings):
     if target:
         if target.data.users > 1:
             warnings.append(f"Other objects share {target.name}'s mesh, so they get the material too.")
+        slots = [s for o in bpy.data.objects if o.data == target.data for s in o.material_slots]
+        old = {s.material: None for s in slots if s.material and s.material != material}
+        keep(old, warnings, f"{material.name} replaced the materials of {target.name}:")
         target.data.materials.clear()
         target.data.materials.append(material)
         out["assigned_to"] = target.name
@@ -291,13 +308,16 @@ def run(job):
         if not hasattr(target.data, "materials"):
             raise BadUsage(f"{target.name} is a {target.type.lower()} object, which can't have a material.")
 
+    if job["check"]:
+        return {}
+
     kinds = ("objects", "materials", "collections", "worlds")
     before = {kind: names(getattr(bpy.data, kind)) for kind in kinds}
     old_images = set(bpy.data.images)
     warnings, imported = [], []
     for asset in job["assets"]:
         if asset["type"] == "hdri":
-            made = import_hdri(asset, scene)
+            made = import_hdri(asset, scene, warnings)
         elif asset["type"] == "material":
             made = import_material(asset, target, warnings)
         else:

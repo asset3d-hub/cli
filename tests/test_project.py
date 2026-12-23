@@ -213,7 +213,7 @@ def test_reindex_keeps_projects(hub, make_hub, project):
     hub.get(BOTH, project=project)
     index = hub._library()[1]
     index._run("DELETE FROM assets")
-    assert hub.list()["assets"] == []
+    assert index.count() == 0
     assert hub.reindex()["assets"] == 2
     assert len(hub.list()["assets"]) == 2
     assert hub.gc()["delete"] == []

@@ -32,6 +32,8 @@ def read(project: Path) -> dict[str, Any] | None:
                 raise ValueError(f"bad type or revision for {asset['id']}")
             if not isinstance(asset["license"], str) or not isinstance(asset["attribution"], str):
                 raise ValueError(f"bad licence or attribution for {asset['id']}")
+            if not asset["files"]:
+                raise ValueError(f"no files for {asset['id']}")
             for file in asset["files"]:
                 if not is_safe_path(file["path"]) or not is_safe_path(file.get("archive_member", "x")):
                     raise ValueError(f"unsafe file path {file['path']!r}")
@@ -67,6 +69,10 @@ def merge(data: dict[str, Any] | None, entries: list[dict[str, Any]]) -> dict[st
         files |= {f["path"]: f for f in new["files"]}
         assets[key] = {**new, "files": [files[p] for p in sorted(files)]}
     return {"schema": LOCK_SCHEMA, "assets": [assets[k] for k in sorted(assets)]}
+
+
+def without(data: dict[str, Any], dropped: set[tuple[str, str]]) -> dict[str, Any]:
+    return {**data, "assets": [a for a in data["assets"] if (a["id"], a["revision"]) not in dropped]}
 
 
 def refuse_symlink(path: Path) -> None:

@@ -36,3 +36,8 @@ Choices made while building v0.1 that the design left open. Newest last.
 | 30 | `config set essentials` also carries over the index | It is the only record of which projects use which assets, and `gc` relies on it |
 | 31 | `reindex` moves a damaged index aside and warns, and no other command does so | Replacing it loses the record of projects, so that shouldn't happen unnoticed |
 | 32 | Poly Haven materials with several colour versions and no `Diffuse` use the first version, with a warning | 6 of 877 materials are like this, and would otherwise import without any colour |
+| 33 | `sync` restores what it can before it fails, and only `--drop-replaced` removes versions the source no longer has | One replaced asset must not block the others, and losing a version should be a choice |
+| 34 | What an import replaces in a scene (the world, an object's materials) gets a fake user | Blender doesn't save what nothing uses, so it would be lost |
+| 35 | `import` refuses a scene that is a symbolic link, and names the real file | Blender would replace the link with a new file, and following it could change a file outside the project |
+| 36 | Moving `essentials` takes the current settings along, replacing any in the target, with a warning | Moving back would otherwise bring back old settings |
+| 37 | New folders in `assets` get the group of the `assets` folder | Otherwise sharing works only if the folder has the setgid bit |

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,7 @@ from .models import CatalogEntry
 from .providers.base import Provider
 
 MAX_AGE = 24 * 3600
+RETRY_AFTER = 300  # seconds to keep using an old copy after a refresh failed
 _FORMAT = 1
 
 
@@ -27,6 +29,7 @@ class Catalog:
         self._file = folder / "catalog.json"
         self._entries: dict[str, CatalogEntry] | None = None
         self._fetched = 0.0
+        self._failed: tuple[float, str] | None = None  # when a refresh last failed, and the warning about it
 
     def fetched_at(self) -> float | None:
         """When the copy on disk was fetched, or ``None`` if there isn't one."""
@@ -37,8 +40,15 @@ class Catalog:
         self._read()
         if self._entries is not None and not refresh and time.time() - self._fetched < MAX_AGE:
             return self._entries
+        if self._entries is not None and not refresh and self._failed:
+            when, warning = self._failed
+            if time.monotonic() - when < RETRY_AFTER:
+                if warning not in warnings:
+                    warnings.append(warning)
+                return self._entries
         try:
-            fresh = self._provider.fetch_catalog(self._http)
+            with self._http.impatient() if self._entries is not None else nullcontext():
+                fresh = self._provider.fetch_catalog(self._http)
             if not fresh:
                 raise SourceError(f"{self._provider.label} returned an empty catalogue.")
         except (HubError, KeyError, TypeError, ValueError, AttributeError) as exc:
@@ -51,10 +61,13 @@ class Catalog:
             if self._entries is None:
                 raise SourceError(message, source=self._provider.name) from exc
             days = (time.time() - self._fetched) / 86400
-            warnings.append(f"Using a {days:.1f}-day-old {self._provider.label} catalogue: {message}")
+            warning = f"Using a {days:.1f}-day-old {self._provider.label} catalogue: {message}"
+            self._failed = (time.monotonic(), warning)
+            warnings.append(warning)
             return self._entries
         self._entries = {entry.id: entry for entry in fresh}
         self._fetched = time.time()
+        self._failed = None
         self._file.parent.mkdir(parents=True, exist_ok=True)
         data = {"format": _FORMAT, "fetched_at": self._fetched, "entries": [e.to_dict() for e in fresh]}
         write_json(self._file, data)

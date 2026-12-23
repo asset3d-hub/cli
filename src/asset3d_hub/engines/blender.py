@@ -37,7 +37,17 @@ class Blender:
             )
         return found
 
+    def check(self, scene: Path, target: str | None) -> None:
+        self._find()
+        if target:
+            self._run(scene, [], target, check=True)
+
     def import_assets(self, scene: Path, assets: list[dict[str, Any]], target: str | None) -> dict[str, Any]:
+        return self._run(scene, assets, target)
+
+    def _run(
+        self, scene: Path, assets: list[dict[str, Any]], target: str | None, check: bool = False
+    ) -> dict[str, Any]:
         executable = self._find()
         exists = scene.exists()
         backup = scene.with_name(scene.name + ".bak") if exists else None
@@ -51,6 +61,7 @@ class Blender:
                         "backup": str(backup) if backup else None,
                         "assets": assets,
                         "object": target,
+                        "check": check,
                         "result": str(result),
                     }
                 ),

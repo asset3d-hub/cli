@@ -6,7 +6,8 @@ import email.utils
 import os
 import random
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -37,6 +38,8 @@ class Http:
         agent = f"asset3d-hub/{__version__}" + (f" {app_name}" if app_name else "")
         self.label = label
         self._cancelled = threading.Event()
+        self._attempts = ATTEMPTS
+        self._unreachable = False
         self._sleep = sleep or self._cancelled.wait
         self._slots = threading.BoundedSemaphore(PARALLEL_DOWNLOADS)
         self._client = httpx.Client(
@@ -54,6 +57,15 @@ class Http:
 
     def resume(self) -> None:
         self._cancelled.clear()
+
+    @contextmanager
+    def impatient(self) -> Iterator[None]:
+        """Give up sooner, for requests that have a good fallback."""
+        self._attempts = 2
+        try:
+            yield
+        finally:
+            self._attempts = ATTEMPTS
 
     def _stop_if_cancelled(self, url: str) -> None:
         if self._cancelled.is_set():
@@ -78,6 +90,7 @@ class Http:
             except (httpx.HTTPError, httpx.InvalidURL) as exc:
                 self._retry_or_raise(attempt, url, exc)
                 continue
+            self._unreachable = False
             if response.status_code in _RETRY_STATUS:
                 self._retry_or_raise(attempt, url, response)
                 continue
@@ -104,6 +117,7 @@ class Http:
                     headers["Range"] = f"bytes={start}-"
                 try:
                     with self._client.stream("GET", url, headers=headers, follow_redirects=True) as response:
+                        self._unreachable = False
                         if response.status_code in _RETRY_STATUS:
                             self._retry_or_raise(attempt, url, response)
                             continue
@@ -176,8 +190,11 @@ class Http:
                 wait = max(wait, asked)
         else:
             reason = str(problem) or type(problem).__name__
-        if attempt >= ATTEMPTS:
-            raise SourceError(f"{self.label} failed after {ATTEMPTS} attempts: {reason}.", url=url)
+        # Once a source can't be reached at all, don't make every later request wait to find that out again.
+        if attempt >= self._attempts or self._unreachable:
+            self._unreachable = isinstance(problem, httpx.ConnectError | httpx.ConnectTimeout)
+            tries = "1 attempt" if attempt == 1 else f"{attempt} attempts"
+            raise SourceError(f"{self.label} failed after {tries}: {reason}.", url=url)
         self._sleep(wait)
 
 

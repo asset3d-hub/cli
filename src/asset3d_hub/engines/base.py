@@ -12,6 +12,9 @@ class Engine(Protocol):
     def __init__(self, executable: str | None) -> None:
         """``executable`` is the configured program, or ``None`` to look for it."""
 
+    def check(self, scene: Path, target: str | None) -> None:
+        """Raise an error if an import couldn't work, before anything is downloaded for it."""
+
     def import_assets(self, scene: Path, assets: list[dict[str, Any]], target: str | None) -> dict[str, Any]:
         """Add assets to a scene, creating it if needed. Raise ``EngineError`` and change nothing on failure.
 

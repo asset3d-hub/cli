@@ -89,7 +89,8 @@ texture, and the HDRI is visible or clearly lights the scene. Magenta means a mi
 - **Put a material on an object that is already in the scene:**
   `asset3d-hub import ambientcg:Wood051 --into scene.blend --object Table --json`. The object needs a UV map.
 - **`import` changes a saved file.** Run it before your script, or save the scene before you run it again. The
-  previous version is kept as `scene.blend.bak`.
+  previous version is kept as `scene.blend.bak`. A world or materials that an import replaces stay in the file,
+  and `warnings` names them.
 - **`No module named 'numpy'` in your own Blender script** means that Blender picked up an active Python virtual
   environment. Run `deactivate` first, or take its `bin` folder off `PATH`. `asset3d-hub import` does this for you.
 - **Only need the files?** `asset3d-hub get ID --json` downloads without Blender. `assets[].selected` maps each role
@@ -114,7 +115,7 @@ code is also the exit code. `error.details` often lists the valid choices.
 | 3 | Not found | Search again; ids are case-sensitive |
 | 4 | Source or network failure | Wait and retry, or choose an asset from the other source |
 | 5 | Assets folder unavailable | Ask the person: a disk may not be mounted. Don't create the folder |
-| 6 | Checksum mismatch | The source replaced a file. Tell the person; don't work around it |
+| 6 | Checksum mismatch | The source replaced a file. Tell the person; use `sync --drop-replaced` only if they agree |
 | 7 | Blender failure | See `details.log` |
 
 `asset3d-hub COMMAND --help` lists every option.
