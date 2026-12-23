@@ -827,7 +827,7 @@ class Hub:
             store, index = self._library()
         found = list(store.scan())
         known = {folder / "asset.json" for folder, _ in found}
-        for file in sorted(set(store.root.glob("*/*/*/*/asset.json")) - known):
+        for file in sorted(set(store.manifest_files()) - known):
             warnings.append(f"Ignored {file}, which is damaged or in the wrong folder.")
         return {"assets": index.rebuild(found), "path": str(store.root), "warnings": warnings}
 
@@ -879,7 +879,10 @@ class Hub:
             raise NotFoundError(f"{asset_id} is not in the library.", id=asset_id)
         for folder, manifest in found:
             key = (manifest["id"], manifest["revision"])
-            used_at = last_used.get(key) or (folder / "asset.json").stat().st_mtime
+            try:
+                used_at = last_used.get(key) or (folder / "asset.json").stat().st_mtime
+            except FileNotFoundError:
+                continue  # another cleanup was faster
             size, count = folder_size(folder)
             item = {
                 "id": key[0],
@@ -907,7 +910,10 @@ class Hub:
                     key = (item["id"], item["revision"])
                     if key[0] in store.in_use() or index.last_used().get(key) != last_used.get(key):
                         raise Timeout(key[0])
-                    store.remove(Path(item["path"]))
+                    if Path(item["path"]).is_dir():
+                        store.remove(Path(item["path"]))
+                    else:  # another cleanup was faster
+                        out["delete"].remove(item)
             except Timeout:
                 out["delete"].remove(item)
                 out["skipped"].append({**item, "reason": "in use by another process"})

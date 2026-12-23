@@ -11,6 +11,7 @@ This project follows [Semantic Versioning](https://semver.org).
 - Shortened options, such as `--js` for `--json`, are no longer accepted.
 - One broken item no longer makes a source's whole catalogue unusable, and a wrong clock can't stop its refresh.
 - Versions of an ambientCG asset can't mix in one folder if its download links stop showing the version.
+- Commands no longer fail if another one removes a folder while they look through the library.
 - Folders that can't be written are reported before anything is downloaded.
 - `~` works in every way of setting the Blender path.
 - File names that Windows can't use safely are refused.

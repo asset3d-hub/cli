@@ -9,7 +9,7 @@ import secrets
 import shutil
 import stat
 from collections.abc import Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
@@ -199,9 +199,16 @@ class AssetStore:
         found = [(d, m) for d in parent.iterdir() if (m := self.load(d))]
         return sorted(found, key=lambda pair: (pair[0] / "asset.json").stat().st_mtime, reverse=True)
 
+    def manifest_files(self) -> list[Path]:
+        """Every ``asset.json``. Not a glob, which in some Python versions fails if a folder disappears."""
+        folders = [self.root]
+        for _ in range(4):  # source, type, name, revision
+            folders = [child for folder in folders for child in _subfolders(folder)]
+        return sorted(file for folder in folders if (file := folder / "asset.json").is_file())
+
     def scan(self) -> Iterator[tuple[Path, dict[str, Any]]]:
         """Every asset on disk whose manifest agrees with where it is."""
-        for file in sorted(self.root.glob("*/*/*/*/asset.json")):
+        for file in self.manifest_files():
             folder = file.parent
             manifest = self.load(folder)
             try:
@@ -241,5 +248,18 @@ def digest(path: Path, *names: str) -> list[str]:
 
 def folder_size(path: Path) -> tuple[int, int]:
     """Total bytes and number of files below a folder."""
-    sizes = [f.stat().st_size for f in path.rglob("*") if f.is_file()]
+    sizes = []
+    for folder, _, names in os.walk(path):
+        for name in names:
+            with suppress(FileNotFoundError):  # another process may be cleaning up
+                sizes.append(Path(folder, name).stat().st_size)
     return sum(sizes), len(sizes)
+
+
+def _subfolders(folder: Path) -> list[Path]:
+    """Skips hidden folders, such as our own, where things come and go while other commands run."""
+    try:
+        with os.scandir(folder) as entries:
+            return [Path(e.path) for e in entries if not e.name.startswith(".") and e.is_dir()]
+    except (FileNotFoundError, NotADirectoryError, PermissionError):
+        return []

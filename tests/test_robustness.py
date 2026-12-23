@@ -753,3 +753,40 @@ def test_folders_that_cannot_be_written_are_found_first(hub, web, project, tmp_p
 )
 def test_paths_must_be_safe_on_windows_too(path, ok):
     assert is_safe_path(path) is ok
+
+
+def test_folders_may_disappear_while_the_library_is_read(hub, tmp_path, monkeypatch):
+    hub.get([MATERIAL, OTHER])
+    store = hub._library()[0]
+    (store.root / ".asset3d-hub" / "tmp" / "busy").mkdir(parents=True, exist_ok=True)
+    gone = store.root / "ambientcg" / "material"
+    real = os.scandir
+
+    def scandir(path="."):
+        assert ".asset3d-hub" not in str(path)
+        if Path(path) == gone and gone.exists():
+            gone.rename(tmp_path / "gone")
+        return real(path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr("asset3d_hub.storage.os.scandir", scandir)
+        assert [m["id"] for _, m in store.scan()] == [MATERIAL]
+
+
+def test_two_cleanups_at_once(hub, make_hub, monkeypatch):
+    hub.get([MATERIAL, OTHER])
+    other = make_hub()
+    store = hub._library()[0]
+    real = store.in_use
+    calls = []
+
+    def in_use():
+        calls.append(1)
+        if len(calls) == 2:  # the plan is made, and the first deletion is about to start
+            folder = next(d for d, m in other._library()[0].scan() if m["id"] == OTHER)
+            other._library()[0].remove(folder)
+        return real()
+
+    monkeypatch.setattr(store, "in_use", in_use)
+    assert [i["id"] for i in hub.gc(apply=True)["delete"]] == [MATERIAL]
+    assert hub.list()["assets"] == []
