@@ -1,0 +1,268 @@
+"""Things that go wrong around the edges: races, interruptions, damaged and half-missing files."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import httpx
+import pytest
+
+from asset3d_hub import HubError, SourceError, UsageError
+from asset3d_hub import hub as hub_module
+from asset3d_hub.http import Http
+from asset3d_hub.providers.polyhaven import PolyHaven
+
+MATERIAL = "polyhaven:aerial_asphalt_01"
+OTHER = "ambientcg:Facade021A"
+END = "<!-- asset3d-hub credits: end -->"
+
+
+@pytest.fixture
+def fake_engine(monkeypatch):
+    """Replace Blender with a function that gets the assets."""
+
+    def install(action):
+        class Engine:
+            def __init__(self, executable):
+                pass
+
+            def import_assets(self, scene, assets, target):
+                action(assets)
+                imported = [{"id": a["id"], "type": a["type"]} for a in assets]
+                return {"imported": imported, "created": {}, "warnings": [], "backup": None}
+
+        class Point:
+            def load(self):
+                return Engine
+
+        real = hub_module.entry_points
+
+        def points(group, **kwargs):
+            return [Point()] if group.endswith("engines") else real(group=group, **kwargs)
+
+        monkeypatch.setattr(hub_module, "entry_points", points)
+
+    return install
+
+
+# Cleanup
+
+
+@pytest.mark.parametrize("include_used", [False, True])
+def test_gc_leaves_assets_alone_during_an_import(make_hub, project, fake_engine, include_used):
+    other = make_hub()
+
+    def clean_up(assets):
+        out = other.gc(apply=True, include_used=include_used)
+        assert not out["delete"]
+        assert [i["reason"] for i in out["skipped"]] == ["in use by another process"]
+        assert all(Path(f["path"]).exists() for a in assets for f in a["files"])
+
+    fake_engine(clean_up)
+    make_hub().import_assets(MATERIAL, project / "scene.blend")
+    assert [i["reason"] for i in other.gc()["skipped"]] == ["used by a known project"]
+
+
+def test_gc_looks_again_before_deleting(make_hub, monkeypatch):
+    hub, other = make_hub(), make_hub()
+    hub.get(MATERIAL)
+    store = hub._library()[0]
+    real = store.lock
+
+    def lock_after_someone_used_it(*args, **kwargs):
+        other.get(MATERIAL)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(store, "lock", lock_after_someone_used_it)
+    out = hub.gc(apply=True)
+    assert not out["delete"]
+    assert len(out["skipped"]) == 1
+
+
+def test_a_crashed_command_does_not_block_gc(hub):
+    hub.get(MATERIAL)
+    left = Path(hub.settings.assets, ".asset3d-hub", "in-use", "dead.json")
+    left.parent.mkdir(exist_ok=True)
+    left.write_text(json.dumps([MATERIAL]), "utf-8")
+    assert len(hub.gc(apply=True)["delete"]) == 1
+    assert not list(left.parent.iterdir())
+
+
+def test_moving_essentials_keeps_what_projects_use(make_hub, project, tmp_path):
+    second = tmp_path / "second"
+    second.mkdir()
+    first = make_hub(essentials=None)
+    first.get(MATERIAL, project=project)
+    first.config_set("essentials", str(tmp_path / "moved"))
+
+    moved = make_hub(essentials=None)
+    assert moved.settings.essentials == tmp_path / "moved"
+    assert not moved.gc()["delete"]
+    moved.get(OTHER, project=second)
+    moved.config_set("essentials", "")  # back to a folder whose index is out of date by now
+
+    back = make_hub(essentials=None)
+    assert back.settings.essentials != tmp_path / "moved"
+    assert not back.gc()["delete"]
+    assert len(back.list()["assets"]) == 2
+
+
+# Library and index
+
+
+@pytest.mark.parametrize("damage", ["header", "middle"])
+def test_reindex_replaces_a_damaged_index(make_hub, tmp_path, damage):
+    hub = make_hub()
+    hub.get(MATERIAL)
+    hub.close()
+    file = tmp_path / "essentials" / "index.sqlite3"
+    data = bytearray(file.read_bytes())
+    start = 0 if damage == "header" else 4096
+    data[start : start + 4096] = b"x" * 4096
+    file.write_bytes(data)
+    if damage == "header":
+        with pytest.raises(HubError, match="asset3d-hub reindex"):
+            make_hub().list()
+    out = make_hub().reindex()
+    assert out["assets"] == 1
+    assert "sync" in out["warnings"][0]
+    assert list(file.parent.glob("index.sqlite3.damaged-*"))
+    assert len(make_hub().list()["assets"]) == 1
+
+
+def test_library_is_found_once_its_disk_is_mounted(make_hub, tmp_path):
+    make_hub().get(MATERIAL)
+    assets, away = tmp_path / "assets", tmp_path / "away"
+    assets.rename(away)
+    assets.mkdir()
+    assert not make_hub(essentials=tmp_path / "new").list()["assets"]
+    shutil.rmtree(assets)
+    away.rename(assets)
+    assert len(make_hub(essentials=tmp_path / "new").list()["assets"]) == 1
+
+
+@pytest.mark.parametrize("asset_id", [MATERIAL, OTHER])
+def test_sync_writes_a_complete_manifest(hub, project, asset_id):
+    asset = hub.get(asset_id, project=project)["assets"][0]
+    manifest = Path(asset["directory"], "asset.json")
+    before = json.loads(manifest.read_text("utf-8"))["files"]
+    assert len(before) > 1
+    manifest.unlink()
+    Path(asset["files"][0]["absolute_path"]).unlink()
+    assert len(hub.sync(project)["restored"]) == 1
+    assert json.loads(manifest.read_text("utf-8"))["files"] == before
+
+
+def test_hubs_can_refresh_the_same_catalogue_together(make_hub):
+    hubs = [make_hub() for _ in range(8)]
+    barrier, errors = threading.Barrier(len(hubs)), []
+
+    def refresh(hub):
+        barrier.wait()
+        try:
+            hub.search("rock", refresh=True)
+        except Exception as exc:
+            errors.append(exc)
+
+    threads = [threading.Thread(target=refresh, args=(hub,)) for hub in hubs]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert not errors
+
+
+# Credits
+
+
+def test_credits_keep_text_after_a_deleted_end_marker(hub, project):
+    hub.get(MATERIAL, project=project)
+    file = project / "CREDITS.md"
+    file.write_text(file.read_text("utf-8").replace(END, "") + "\nMusic by Someone.\n", "utf-8")
+    for _ in range(3):
+        hub.credits(project)
+        assert "Music by Someone." in file.read_text("utf-8")
+    assert file.read_text("utf-8").count(END) == 1
+
+
+def test_unusable_credits_stop_an_import_before_it_starts(hub, project, web, fake_engine):
+    (project / "CREDITS.md").write_bytes(b"\xff\xfe not UTF-8")
+    started = []
+    fake_engine(started.append)
+    with pytest.raises(UsageError, match=r"CREDITS\.md"):
+        hub.import_assets(MATERIAL, project / "scene.blend")
+    with pytest.raises(UsageError, match=r"CREDITS\.md"):
+        hub.get(MATERIAL, project=project)
+    assert not started
+    assert not web.requests
+    assert [p.name for p in project.iterdir()] == ["CREDITS.md"]
+
+
+# Poly Haven materials without a "Diffuse" map
+
+
+@pytest.mark.parametrize(
+    ("keys", "color", "note"),
+    [
+        (["nor_gl", "col2", "col1", "page"], "col1", "col2"),
+        (["col_03", "col_1", "col_2"], "col_1", "col_2, col_03"),
+        (["coll2", "coll1"], "coll1", "coll2"),
+        (["Rough", "diff_png"], "diff_png", None),
+        (["Diffuse", "Rough"], "Diffuse", None),
+        (["Rough", "Mask"], None, "no colour map"),
+    ],
+)
+def test_unusual_colour_maps(tmp_path, keys, color, note):
+    files = {
+        key: {"2k": {"jpg": {"url": f"https://dl.polyhaven.org/x/x_{key}_2k.jpg", "size": 1}}}
+        for key in [*keys, "arm"]
+    }
+    request = hub_module.Request()
+    specs, warning = PolyHaven(tmp_path)._material("polyhaven:x", files, request)
+    chosen = [s.path for s in specs if s.role == "base_color"]
+    assert chosen == ([f"textures/x_{color}_2k.jpg"] if color else [])
+    assert (note in warning) if note else warning is None
+
+
+# Interruptions
+
+
+def test_cancel_stops_a_running_download(tmp_path):
+    def slow():
+        for _ in range(1000):
+            time.sleep(0.01)
+            yield b"x" * 100
+
+    http = Http("Test", None, httpx.MockTransport(lambda request: httpx.Response(200, content=slow())))
+    threading.Timer(0.1, http.cancel).start()
+    started = time.monotonic()
+    with pytest.raises(SourceError, match="Interrupted"):
+        http.download("https://example.com/x", tmp_path / "x.part", None)
+    assert time.monotonic() - started < 5
+    assert (tmp_path / "x.part").stat().st_size  # kept, so that the next run can resume
+
+
+def test_interrupting_a_hub_cancels_its_threads_and_allows_new_work(hub):
+    http = hub._http["polyhaven"]
+    seen = []
+    with pytest.raises(KeyboardInterrupt), hub._pool(1) as pool:
+        pool.submit(lambda: seen.append(http._cancelled.wait(5)))
+        time.sleep(0.05)
+        raise KeyboardInterrupt
+    assert seen == [True]
+    assert hub.get(MATERIAL)["assets"]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="closed pipes are reported differently on Windows")
+def test_closed_pipe_is_not_an_error(tmp_path):
+    read, write = os.pipe()
+    os.close(read)
+    command = [sys.executable, "-m", "asset3d_hub", "config", "--essentials", str(tmp_path / "e")]
+    run = subprocess.run(command, stdout=write, stderr=subprocess.PIPE, check=False)
+    os.close(write)
+    assert (run.returncode, run.stderr) == (0, b"")

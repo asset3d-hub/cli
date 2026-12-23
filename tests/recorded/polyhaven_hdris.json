@@ -1,0 +1,121 @@
+{
+ "venice_sunset": {
+  "evs_cap": 19,
+  "type": 0,
+  "whitebalance": 5400,
+  "tags": [
+   "sun",
+   "europe",
+   "architecture",
+   "building",
+   "street",
+   "town",
+   "ocean",
+   "river",
+   "cobblestone"
+  ],
+  "date_published": 1519789049,
+  "name": "Venice Sunset",
+  "categories": [
+   "outdoor",
+   "skies",
+   "nature",
+   "urban",
+   "sunrise-sunset",
+   "clear",
+   "medium contrast",
+   "natural light"
+  ],
+  "coords": [
+   45.4303,
+   12.3541
+  ],
+  "date_taken": 1509724140,
+  "authors": {
+   "Greg Zaal": "All"
+  },
+  "sponsors": [
+   "8571269",
+   "33031620"
+  ],
+  "max_resolution": [
+   16384,
+   8192
+  ],
+  "files_hash": "41ed085082beb8c6ce5b42017a4ade51fcd4f6f6",
+  "description": "Free, unclipped 16K HDRI of a clear Venice sunset - warm golden horizon, soft natural light, medium contrast, calm water reflections and stone quay.",
+  "category_id": "e0324752-e9a3-513a-a958-71262797f6a1",
+  "category": "Coast & Water/Harbours & Piers/Promenades & Seafronts",
+  "attributes": {
+   "time_of_day": "sunset",
+   "weather": "clear",
+   "light_type": "natural",
+   "contrast": "medium",
+   "environment": "outdoor",
+   "sky_view": "open"
+  },
+  "img_version": "665fbec1",
+  "download_count": 370670,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/venice_sunset.png?width=256&height=256&format=webp&v=665fbec1"
+ },
+ "aarfontein_dawn": {
+  "type": 0,
+  "name": "Aarfontein Dawn",
+  "category": "Desert & Arid/Karoo & Scrubland/Rocky Outcrops",
+  "attributes": {
+   "time_of_day": "sunrise",
+   "weather": "clear",
+   "light_type": "natural",
+   "contrast": "medium",
+   "environment": "outdoor",
+   "sky_view": "open"
+  },
+  "tags": [
+   "hilltop",
+   "moon",
+   "dawn",
+   "twilight",
+   "blue hour",
+   "scrubland",
+   "boulders",
+   "arid",
+   "rocky plateau",
+   "grassland"
+  ],
+  "description": "Free 24K unclipped HDRI of a rocky grassland at dawn, with a pale blue sky, faint stars, soft horizon glow, and bright moonlight.",
+  "authors": {
+   "Jarod Guest": "processing",
+   "Greg Zaal": "photography"
+  },
+  "date_taken": 1765168380,
+  "coords": [
+   -32.37732880673551,
+   21.29934926104316
+  ],
+  "evs_cap": 17,
+  "whitebalance": 5303,
+  "category_id": "17f5bde9-351f-5d8d-892e-b92f33187f86",
+  "max_resolution": [
+   24576,
+   12288
+  ],
+  "img_version": "01ff5c8d",
+  "files_hash": "ad9005b096cf67d5526568356f4919a73c6e3cf6",
+  "categories": [
+   "outdoor",
+   "nature",
+   "natural light",
+   "medium contrast",
+   "clear",
+   "sunrise-sunset",
+   "skies"
+  ],
+  "date_published": 1794960000,
+  "info": "Pretty cool to see that the moon was casting such a prominent shadow, even though the sun was just about to come up. Didn't notice it in person but it shows in the HDRI 😄",
+  "sponsors": [
+   "127083576"
+  ],
+  "download_count": 2223,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/aarfontein_dawn.png?width=256&height=256&format=webp&v=01ff5c8d"
+ }
+}

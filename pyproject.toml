@@ -1,0 +1,60 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "asset3d-hub"
+dynamic = ["version"]
+description = "Search Poly Haven and ambientCG, download assets into one shared library, and use them in Blender scenes, all from the terminal."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "asset3d-hub contributors" }]
+requires-python = ">=3.11"
+keywords = ["3d", "assets", "blender", "polyhaven", "ambientcg", "pbr", "hdri", "agents"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Graphics :: 3D Modeling",
+]
+dependencies = ["httpx>=0.27", "platformdirs>=4", "filelock>=3.12"]
+
+[project.urls]
+Homepage = "https://github.com/asset3d-hub/cli"
+
+[project.scripts]
+asset3d-hub = "asset3d_hub.cli:main"
+
+[project.entry-points."asset3d_hub.providers"]
+polyhaven = "asset3d_hub.providers.polyhaven:PolyHaven"
+ambientcg = "asset3d_hub.providers.ambientcg:AmbientCG"
+
+[project.entry-points."asset3d_hub.engines"]
+blender = "asset3d_hub.engines.blender:Blender"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[tool.hatch.version]
+path = "src/asset3d_hub/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/asset3d_hub"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/docs", "/README.md", "/CHANGELOG.md", "/CONTRIBUTING.md", "/LICENSE"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "C4", "PTH", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/asset3d_hub/engines/blender_adapter.py" = ["PTH"]

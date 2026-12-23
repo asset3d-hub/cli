@@ -1,0 +1,28 @@
+{
+ "hdri": {
+  "2k": {
+   "hdr": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/venice_sunset_2k.hdr",
+    "size": 5723224,
+    "md5": "0108ed73b9b1096ff64b47d257c1849c"
+   },
+   "exr": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/exr/2k/venice_sunset_2k.exr",
+    "size": 4764846,
+    "md5": "c07eebf6ccb44355f900cb90bb3d4bbf"
+   }
+  },
+  "1k": {
+   "hdr": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/venice_sunset_1k.hdr",
+    "size": 1440400,
+    "md5": "a5ec4d30fc3421c214a17b208fb66d5f"
+   },
+   "exr": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/exr/1k/venice_sunset_1k.exr",
+    "size": 1232232,
+    "md5": "6b4f063ca1a6edc4c984182fec206dbb"
+   }
+  }
+ }
+}

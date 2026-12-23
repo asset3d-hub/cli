@@ -1,0 +1,653 @@
+{
+ "totalResults": 6,
+ "nextPageHttp": null,
+ "currentPageHttp": "https://ambientcg.com/api/v3/assets?id=facade021a%2Crock064%2Cground095c%2Cdayenvironmenthdri001%2C3dapple001%2C3dbread001&sort=alphabet&limit=500&include=type%2Ctitle%2Curl%2Ctags%2Cdimensions%2CdownloadStatistics%2Cdownloads%2Cthumbnails%2CshortDescription%2ClongDescription",
+ "previousPageHttp": null,
+ "assets": [
+  {
+   "id": "3DApple001",
+   "type": "3d-model",
+   "title": "3D Apple 001",
+   "url": "https://ambientcg.com/a/3DApple001",
+   "tags": [
+    "1",
+    "3d",
+    "apple",
+    "fruit",
+    "red"
+   ],
+   "prettyTags": [
+    "fruit",
+    "red"
+   ],
+   "dimensions": {
+    "width": 0,
+    "height": 0,
+    "depth": 0
+   },
+   "downloadStatistics": {
+    "total": 47631,
+    "lastMonth": 2845,
+    "lastWeek": 844,
+    "lastDay": 216
+   },
+   "downloads": [
+    {
+     "attributes": "LQ-1K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DApple001_LQ-1K-JPG.zip",
+     "size": 4569995
+    },
+    {
+     "attributes": "LQ-2K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DApple001_LQ-2K-JPG.zip",
+     "size": 11282432
+    },
+    {
+     "attributes": "LQ-4K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DApple001_LQ-4K-JPG.zip",
+     "size": 31747538
+    },
+    {
+     "attributes": "LQ-1K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DApple001_LQ-1K-PNG.zip",
+     "size": 9075595
+    },
+    {
+     "attributes": "LQ-2K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DApple001_LQ-2K-PNG.zip",
+     "size": 28210083
+    },
+    {
+     "attributes": "LQ-4K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DApple001_LQ-4K-PNG.zip",
+     "size": 30646496
+    },
+    {
+     "attributes": "SQ-1K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DApple001_SQ-1K-JPG.zip",
+     "size": 5760329
+    },
+    {
+     "attributes": "SQ-2K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DApple001_SQ-2K-JPG.zip",
+     "size": 12923572
+    },
+    {
+     "attributes": "SQ-4K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DApple001_SQ-4K-JPG.zip",
+     "size": 34753214
+    },
+    {
+     "attributes": "SQ-1K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DApple001_SQ-1K-PNG.zip",
+     "size": 10411273
+    },
+    {
+     "attributes": "SQ-2K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DApple001_SQ-2K-PNG.zip",
+     "size": 30528570
+    },
+    {
+     "attributes": "SQ-4K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DApple001_SQ-4K-PNG.zip",
+     "size": 33852741
+    },
+    {
+     "attributes": "HQ-1K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DApple001_HQ-1K-JPG.zip",
+     "size": 16579305
+    },
+    {
+     "attributes": "HQ-2K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DApple001_HQ-2K-JPG.zip",
+     "size": 24380266
+    },
+    {
+     "attributes": "HQ-4K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DApple001_HQ-4K-JPG.zip",
+     "size": 47952690
+    },
+    {
+     "attributes": "HQ-1K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DApple001_HQ-1K-PNG.zip",
+     "size": 21739023
+    },
+    {
+     "attributes": "HQ-2K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DApple001_HQ-2K-PNG.zip",
+     "size": 43727553
+    },
+    {
+     "attributes": "HQ-4K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DApple001_HQ-4K-PNG.zip",
+     "size": 46679972
+    }
+   ],
+   "thumbnails": {
+    "256-PNG": "https://acg-media.struffelproductions.com/file/ambientCG-Web/media/thumbnail/256-PNG/3DApple001.png"
+   },
+   "shortDescription": "",
+   "longDescription": ""
+  },
+  {
+   "id": "3DBread001",
+   "type": "3d-model",
+   "title": "3D Bread 001",
+   "url": "https://ambientcg.com/a/3DBread001",
+   "tags": [
+    "1",
+    "3d",
+    "bread",
+    "model",
+    "roll",
+    "rolls"
+   ],
+   "prettyTags": [
+    "model",
+    "roll",
+    "rolls"
+   ],
+   "dimensions": {
+    "width": 11,
+    "height": 11,
+    "depth": 7
+   },
+   "downloadStatistics": {
+    "total": 29684,
+    "lastMonth": 2232,
+    "lastWeek": 805,
+    "lastDay": 267
+   },
+   "downloads": [
+    {
+     "attributes": "LQ-1K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DBread001_LQ-1K-JPG.zip",
+     "size": 6415218
+    },
+    {
+     "attributes": "LQ-2K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DBread001_LQ-2K-JPG.zip",
+     "size": 17177530
+    },
+    {
+     "attributes": "LQ-4K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DBread001_LQ-4K-JPG.zip",
+     "size": 50825459
+    },
+    {
+     "attributes": "LQ-1K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DBread001_LQ-1K-PNG.zip",
+     "size": 12542641
+    },
+    {
+     "attributes": "LQ-2K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DBread001_LQ-2K-PNG.zip",
+     "size": 41122159
+    },
+    {
+     "attributes": "LQ-4K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DBread001_LQ-4K-PNG.zip",
+     "size": 51718129
+    },
+    {
+     "attributes": "SQ-1K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DBread001_SQ-1K-JPG.zip",
+     "size": 6809702
+    },
+    {
+     "attributes": "SQ-2K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DBread001_SQ-2K-JPG.zip",
+     "size": 16543541
+    },
+    {
+     "attributes": "SQ-4K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DBread001_SQ-4K-JPG.zip",
+     "size": 46716016
+    },
+    {
+     "attributes": "SQ-1K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DBread001_SQ-1K-PNG.zip",
+     "size": 12183205
+    },
+    {
+     "attributes": "SQ-2K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DBread001_SQ-2K-PNG.zip",
+     "size": 37045108
+    },
+    {
+     "attributes": "SQ-4K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DBread001_SQ-4K-PNG.zip",
+     "size": 47282521
+    },
+    {
+     "attributes": "HQ-1K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DBread001_HQ-1K-JPG.zip",
+     "size": 18250537
+    },
+    {
+     "attributes": "HQ-2K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DBread001_HQ-2K-JPG.zip",
+     "size": 29835073
+    },
+    {
+     "attributes": "HQ-4K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DBread001_HQ-4K-JPG.zip",
+     "size": 65669926
+    },
+    {
+     "attributes": "HQ-1K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DBread001_HQ-1K-PNG.zip",
+     "size": 24900578
+    },
+    {
+     "attributes": "HQ-2K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DBread001_HQ-2K-PNG.zip",
+     "size": 55309761
+    },
+    {
+     "attributes": "HQ-4K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=3DBread001_HQ-4K-PNG.zip",
+     "size": 66395191
+    }
+   ],
+   "thumbnails": {
+    "256-PNG": "https://acg-media.struffelproductions.com/file/ambientCG-Web/media/thumbnail/256-PNG/3DBread001.png"
+   },
+   "shortDescription": "",
+   "longDescription": ""
+  },
+  {
+   "id": "DayEnvironmentHDRI001",
+   "type": "hdri",
+   "title": "Day Environment HDRI 001",
+   "url": "https://ambientcg.com/a/DayEnvironmentHDRI001",
+   "tags": [
+    "1",
+    "bed",
+    "day",
+    "environment",
+    "forest",
+    "hdri",
+    "overcast",
+    "river",
+    "valley"
+   ],
+   "prettyTags": [
+    "bed",
+    "forest",
+    "overcast",
+    "river",
+    "valley"
+   ],
+   "dimensions": {
+    "width": 0,
+    "height": 0,
+    "depth": 0
+   },
+   "downloadStatistics": {
+    "total": 26587,
+    "lastMonth": 1251,
+    "lastWeek": 443,
+    "lastDay": 115
+   },
+   "downloads": [
+    {
+     "attributes": "1K",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=DayEnvironmentHDRI001_1K.zip",
+     "size": 4490160
+    },
+    {
+     "attributes": "2K",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=DayEnvironmentHDRI001_2K.zip",
+     "size": 12335189
+    },
+    {
+     "attributes": "4K",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=DayEnvironmentHDRI001_4K.zip",
+     "size": 43021613
+    },
+    {
+     "attributes": "8K",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=DayEnvironmentHDRI001_8K.zip",
+     "size": 160945503
+    },
+    {
+     "attributes": "12K",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=DayEnvironmentHDRI001_12K.zip",
+     "size": 343551723
+    },
+    {
+     "attributes": "16K",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=DayEnvironmentHDRI001_16K.zip",
+     "size": 595895744
+    }
+   ],
+   "thumbnails": {
+    "256-PNG": "https://acg-media.struffelproductions.com/file/ambientCG-Web/media/thumbnail/256-PNG/DayEnvironmentHDRI001.png"
+   },
+   "shortDescription": "",
+   "longDescription": ""
+  },
+  {
+   "id": "Facade021A",
+   "type": "material",
+   "title": "Facade 021 A",
+   "url": "https://ambientcg.com/a/Facade021A",
+   "tags": [
+    "021",
+    "21",
+    "black",
+    "building",
+    "clean",
+    "facade",
+    "facade021a",
+    "glass",
+    "glossy",
+    "gray",
+    "grid",
+    "horizontal",
+    "lines",
+    "modern",
+    "office",
+    "skyscraper",
+    "stone",
+    "urban",
+    "windows"
+   ],
+   "prettyTags": [
+    "black",
+    "building",
+    "clean",
+    "glass",
+    "glossy",
+    "gray",
+    "grid",
+    "horizontal",
+    "lines",
+    "modern",
+    "office",
+    "skyscraper",
+    "stone",
+    "urban",
+    "windows"
+   ],
+   "dimensions": {
+    "width": 0,
+    "height": 0,
+    "depth": 0
+   },
+   "downloadStatistics": {
+    "total": 13461,
+    "lastMonth": 13461,
+    "lastWeek": 6698,
+    "lastDay": 1529
+   },
+   "downloads": [
+    {
+     "attributes": "1K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Facade021A_1K-JPG.zip",
+     "size": 5683438
+    },
+    {
+     "attributes": "2K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Facade021A_2K-JPG.zip",
+     "size": 14113149
+    },
+    {
+     "attributes": "4K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Facade021A_4K-JPG.zip",
+     "size": 41810198
+    },
+    {
+     "attributes": "8K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Facade021A_8K-JPG.zip",
+     "size": 120694350
+    },
+    {
+     "attributes": "1K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Facade021A_1K-PNG.zip",
+     "size": 3511181
+    },
+    {
+     "attributes": "2K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Facade021A_2K-PNG.zip",
+     "size": 7077329
+    },
+    {
+     "attributes": "4K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Facade021A_4K-PNG.zip",
+     "size": 19928900
+    },
+    {
+     "attributes": "8K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Facade021A_8K-PNG.zip",
+     "size": 57866441
+    }
+   ],
+   "thumbnails": {
+    "256-PNG": "https://acg-media.struffelproductions.com/file/ambientCG-Web/media/thumbnail/256-PNG/Facade021A.png"
+   },
+   "shortDescription": "",
+   "longDescription": ""
+  },
+  {
+   "id": "Ground095C",
+   "type": "material",
+   "title": "Ground 095 C",
+   "url": "https://ambientcg.com/a/Ground095C",
+   "tags": [
+    "095",
+    "95",
+    "beige",
+    "brown",
+    "dark",
+    "earthy",
+    "eroded",
+    "ground",
+    "ground095c",
+    "layered",
+    "mud",
+    "natural",
+    "organic",
+    "outdoor",
+    "rough",
+    "rural",
+    "rustic",
+    "sand",
+    "uneven",
+    "waves",
+    "wavy",
+    "wet"
+   ],
+   "prettyTags": [
+    "beige",
+    "brown",
+    "dark",
+    "earthy",
+    "eroded",
+    "layered",
+    "mud",
+    "natural",
+    "organic",
+    "outdoor",
+    "rough",
+    "rural",
+    "rustic",
+    "sand",
+    "uneven",
+    "waves",
+    "wavy",
+    "wet"
+   ],
+   "dimensions": {
+    "width": 0,
+    "height": 0,
+    "depth": 0
+   },
+   "downloadStatistics": {
+    "total": 3268,
+    "lastMonth": 1,
+    "lastWeek": 1,
+    "lastDay": 1
+   },
+   "downloads": [],
+   "thumbnails": {
+    "256-PNG": "https://acg-media.struffelproductions.com/file/ambientCG-Web/media/thumbnail/256-PNG/Ground095C.png"
+   },
+   "shortDescription": "",
+   "longDescription": ""
+  },
+  {
+   "id": "Rock064",
+   "type": "material",
+   "title": "Rock 064",
+   "url": "https://ambientcg.com/a/Rock064",
+   "tags": [
+    "064",
+    "64",
+    "forest",
+    "gray",
+    "green",
+    "irregular",
+    "moss",
+    "mossy",
+    "natural",
+    "old",
+    "rock",
+    "rock064",
+    "rough",
+    "stacked",
+    "stone"
+   ],
+   "prettyTags": [
+    "forest",
+    "gray",
+    "green",
+    "irregular",
+    "moss",
+    "mossy",
+    "natural",
+    "old",
+    "rough",
+    "stacked",
+    "stone"
+   ],
+   "dimensions": {
+    "width": 0,
+    "height": 0,
+    "depth": 0
+   },
+   "downloadStatistics": {
+    "total": 70802,
+    "lastMonth": 27141,
+    "lastWeek": 6840,
+    "lastDay": 1196
+   },
+   "downloads": [
+    {
+     "attributes": "1K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Rock064_1K-JPG.zip",
+     "size": 8205462
+    },
+    {
+     "attributes": "2K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Rock064_2K-JPG.zip",
+     "size": 28438777
+    },
+    {
+     "attributes": "4K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Rock064_4K-JPG.zip",
+     "size": 107396448
+    },
+    {
+     "attributes": "8K-JPG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Rock064_8K-JPG.zip",
+     "size": 401154711
+    },
+    {
+     "attributes": "1K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Rock064_1K-PNG.zip",
+     "size": 18960787
+    },
+    {
+     "attributes": "2K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Rock064_2K-PNG.zip",
+     "size": 71559318
+    },
+    {
+     "attributes": "4K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Rock064_4K-PNG.zip",
+     "size": 280044011
+    },
+    {
+     "attributes": "8K-PNG",
+     "extension": "zip",
+     "url": "https://ambientcg.com/get?file=Rock064_8K-PNG.zip",
+     "size": 1076992746
+    }
+   ],
+   "thumbnails": {
+    "256-PNG": "https://acg-media.struffelproductions.com/file/ambientCG-Web/media/thumbnail/256-PNG/Rock064.png"
+   },
+   "shortDescription": "",
+   "longDescription": ""
+  }
+ ]
+}

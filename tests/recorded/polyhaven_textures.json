@@ -1,0 +1,151 @@
+{
+ "aerial_asphalt_01": {
+  "type": 1,
+  "tags": [
+   "road",
+   "flat",
+   "cracked"
+  ],
+  "date_published": 1597061145,
+  "name": "Aerial Asphalt 01",
+  "categories": [
+   "asphalt",
+   "outdoor",
+   "floor",
+   "road",
+   "man made",
+   "aerial"
+  ],
+  "dimensions": [
+   30000,
+   30000
+  ],
+  "authors": {
+   "Rob Tuytel": "All"
+  },
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "files_hash": "cdf3c8f091b3589407bdf0697a2deb2c6b40650d",
+  "description": "Free 8K asphalt texture of a flat, worn road with subtle cracks, faint tire marks and gritty surface - ideal for aerial, outdoor, road and floor scenes.",
+  "category_id": "8871debe-40cf-5e4d-a5e5-1ddfe979f14f",
+  "category": "Asphalt & Bitumen/Asphalt/Worn Road Surface",
+  "attributes": {
+   "surface_use": "floor",
+   "condition": [
+    "weathered",
+    "cracked",
+    "worn"
+   ],
+   "origin": "man_made",
+   "setting": "outdoor",
+   "aerial": true
+  },
+  "img_version": "151f24f1",
+  "download_count": 151155,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/aerial_asphalt_01.png?width=256&height=256&format=webp&v=151f24f1"
+ },
+ "mossy_rock": {
+  "type": 1,
+  "date_published": 1603908102,
+  "name": "Mossy Rock",
+  "categories": [
+   "rock",
+   "natural",
+   "outdoor",
+   "terrain"
+  ],
+  "authors": {
+   "Rob Tuytel": "All"
+  },
+  "dimensions": [
+   3000,
+   3000
+  ],
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "files_hash": "75980c1e8b690dab1cad640407c18eac16307869",
+  "tags": [
+   "rough",
+   "moss",
+   "rock face",
+   "cracked",
+   "lichen",
+   "striations",
+   "striated",
+   "mosscovered",
+   "mossy",
+   "uneven",
+   "rock"
+  ],
+  "description": "Free 8K texture of weathered, striated rock with uneven, cracked surfaces, mottled lichen and green moss patches, and detailed rough stone grain.",
+  "category_id": "e8121dc9-96d3-59b8-b8ee-83104e60ba82",
+  "category": "Stone/Rock & Cliffs/Mossy & Lichened Rock",
+  "attributes": {
+   "surface_use": "ground",
+   "condition": [
+    "weathered",
+    "mossy",
+    "cracked"
+   ],
+   "origin": "natural",
+   "setting": "outdoor"
+  },
+  "img_version": "df74987e",
+  "download_count": 119802,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/mossy_rock.png?width=256&height=256&format=webp&v=df74987e"
+ },
+ "rock_04": {
+  "date_published": 1546731812,
+  "name": "Rock 04",
+  "categories": [
+   "rock",
+   "outdoor",
+   "terrain",
+   "natural"
+  ],
+  "type": 1,
+  "authors": {
+   "Rob Tuytel": "All"
+  },
+  "dimensions": [
+   1500,
+   1500
+  ],
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "files_hash": "f0e05b3fa4965aeca08d979a898e82a21e49be2c",
+  "tags": [
+   "rough",
+   "uneven",
+   "stone",
+   "bumpy",
+   "rock",
+   "rock formation",
+   "weathered",
+   "dirty",
+   "coarse",
+   "mossy"
+  ],
+  "description": "Free 8K texture of a rough, weathered stone: coarse, uneven, bumpy surface with dirt and subtle moss patches in warm brown-gray tones.",
+  "category_id": "bf84369c-cc7c-5347-ad17-173353e859b8",
+  "category": "Stone/Rock & Cliffs/Rough Rock Faces",
+  "attributes": {
+   "surface_use": "object",
+   "condition": [
+    "weathered",
+    "mossy"
+   ],
+   "origin": "natural",
+   "setting": "outdoor"
+  },
+  "img_version": "57fc7a29",
+  "download_count": 82717,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/rock_04.png?width=256&height=256&format=webp&v=57fc7a29"
+ }
+}
