@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import secrets
+import stat
 import time
 from pathlib import Path
 
@@ -30,6 +31,16 @@ def write_text(path: Path, text: str) -> None:
     except BaseException:
         temp.unlink(missing_ok=True)
         raise
+
+
+def is_private_file(path: Path) -> bool:
+    """Whether this is our own regular file with no other name, so writing to it changes nothing else."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    mine = os.name != "posix" or info.st_uid == os.geteuid()
+    return stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and mine
 
 
 def no_symlink(path: str, flags: int) -> int:

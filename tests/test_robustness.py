@@ -296,7 +296,8 @@ def test_closed_pipe_is_not_an_error(tmp_path):
 
 
 @pytest.mark.skipif(os.name != "posix", reason="creating links needs extra rights on Windows")
-def test_planted_links_are_not_followed(hub, tmp_path):
+@pytest.mark.parametrize("link", [Path.symlink_to, Path.hardlink_to])
+def test_planted_links_are_not_followed(hub, tmp_path, link):
     victim = tmp_path / "victim"
     victim.write_text("precious", "utf-8")
     victim.chmod(0o600)
@@ -310,7 +311,7 @@ def test_planted_links_are_not_followed(hub, tmp_path):
         for download in plan.downloads:
             stem = hashlib.sha256(download.url.encode()).hexdigest()[:16]
             for name in (f"{stem}.part", f"{stem}-0.member"):
-                (temp / name).symlink_to(victim)
+                link(temp / name, victim)
         assert hub.get(asset_id)["assets"]
     assert victim.read_text("utf-8") == "precious"
     assert victim.stat().st_mode & 0o777 == 0o600
@@ -338,6 +339,15 @@ def test_archive_that_unpacks_to_something_huge_is_refused(tmp_path):
     with pytest.raises(SourceError, match="unpack"):
         hub_module.extract(archive, tmp_path, [spec])
     assert not list(tmp_path.glob("*.member"))
+
+
+def test_archive_with_unbounded_compression_is_refused(tmp_path):
+    archive = tmp_path / "a.zip"
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_BZIP2) as file:
+        file.writestr("a.jpg", b"data")
+    spec = hub_module.FileSpec("a.jpg", "https://example.com", "other", "jpg", archive_member="a.jpg")
+    with pytest.raises(SourceError, match="compression"):
+        hub_module.extract(archive, tmp_path, [spec])
 
 
 @pytest.mark.parametrize(

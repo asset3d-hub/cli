@@ -922,7 +922,11 @@ def archive_members(archive: Path) -> list[str]:
 
 
 def check_unpacked_size(archive: Path, file: zipfile.ZipFile, members: list[str]) -> None:
-    """Refuse a small zip that unpacks to something huge. zipfile stops at the sizes that are listed."""
+    """Refuse a small zip that unpacks to something huge. zipfile stops at the sizes that are listed, but only
+    with these two compression methods does it also limit how much it unpacks at a time."""
+    for member in members:
+        if file.getinfo(member).compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            raise SourceError(f"The downloaded archive uses an unsupported compression method for {member}.")
     size = sum(file.getinfo(member).file_size for member in members)
     if size > max(100 * archive.stat().st_size, 100 * 10**6):
         raise SourceError(f"The downloaded archive would unpack to {human_bytes(size)}, so it was refused.")

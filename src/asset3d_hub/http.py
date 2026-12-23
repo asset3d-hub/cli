@@ -14,7 +14,7 @@ import httpx
 
 from . import __version__
 from .errors import ChecksumError, SourceError
-from .files import no_symlink
+from .files import is_private_file, no_symlink
 
 ATTEMPTS = 5
 MAX_WAIT = 120.0
@@ -88,8 +88,8 @@ class Http:
         """Fetch ``url`` into ``part``, resuming what is there. Returns bytes received and the final URL."""
         with self._slots:
             transferred = 0
-            if part.is_symlink():  # someone else who can write to a shared library put it there
-                part.unlink()
+            if not is_private_file(part):  # someone else who can write to a shared library put it there
+                part.unlink(missing_ok=True)
             for attempt in range(1, ATTEMPTS + 1):
                 self._stop_if_cancelled(url)
                 have = part.stat().st_size if part.exists() else 0
@@ -128,7 +128,9 @@ class Http:
                                 actual_bytes=total,
                             )
                         want = expected if expected is not None else total
-                        with open(part, "r+b" if resumed else "wb", opener=no_symlink) as out:  # noqa: PTH123
+                        if not resumed:
+                            part.unlink(missing_ok=True)
+                        with open(part, "r+b" if resumed else "xb", opener=no_symlink) as out:  # noqa: PTH123
                             if resumed:
                                 out.seek(start)
                             for chunk in response.iter_bytes():

@@ -136,13 +136,19 @@ class AssetStore:
 
     def share(self, path: Path) -> None:
         """Give the group the access it has on the root. Never takes access away."""
-        if os.name != "posix" or path.is_symlink():
+        if os.name != "posix":
             return
         group = stat.S_IMODE(self.root.stat().st_mode) & 0o070
-        mode = stat.S_IMODE(path.stat().st_mode)
-        wanted = mode | (group if path.is_dir() else group & 0o060)
-        if wanted != mode:
-            path.chmod(wanted)
+        # Through a descriptor, so that nobody can swap in a link between the check and the change.
+        handle = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        try:
+            info = os.fstat(handle)
+            mode = stat.S_IMODE(info.st_mode)
+            wanted = mode | (group if stat.S_ISDIR(info.st_mode) else group & 0o060)
+            if wanted != mode:
+                os.fchmod(handle, wanted)
+        finally:
+            os.close(handle)
 
     def install(self, temp: Path, final: Path) -> None:
         self.make_dir(final.parent)
