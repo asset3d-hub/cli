@@ -17,6 +17,7 @@ import pytest
 from asset3d_hub import HubError, SourceError, UsageError
 from asset3d_hub import hub as hub_module
 from asset3d_hub.http import Http
+from asset3d_hub.index import Index
 from asset3d_hub.providers.polyhaven import PolyHaven
 
 MATERIAL = "polyhaven:aerial_asphalt_01"
@@ -176,6 +177,27 @@ def test_hubs_can_refresh_the_same_catalogue_together(make_hub):
         thread.start()
     for thread in threads:
         thread.join()
+    assert not errors
+
+
+def test_a_new_index_can_be_opened_by_many_at_once(tmp_path):
+    errors = []
+
+    def open_index(path, barrier):
+        barrier.wait()
+        try:
+            Index(path, tmp_path).close()
+        except Exception as exc:
+            errors.append(exc)
+
+    for number in range(20):
+        barrier = threading.Barrier(8)
+        args = (tmp_path / f"{number}.sqlite3", barrier)
+        threads = [threading.Thread(target=open_index, args=args) for _ in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
     assert not errors
 
 

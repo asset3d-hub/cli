@@ -47,11 +47,24 @@ class Index:
         self._db = sqlite3.connect(path, timeout=30, check_same_thread=False, isolation_level=None)
         self._db.row_factory = sqlite3.Row
         try:
-            self._db.execute("PRAGMA journal_mode=WAL")
-            self._db.executescript(_SCHEMA)
+            self._prepare()
         except sqlite3.DatabaseError as exc:
             self._db.close()
             raise self._explain(exc) from exc
+
+    def _prepare(self) -> None:
+        """Set up the file. SQLite's timeout doesn't cover switching to WAL, so wait here for other processes
+        that are opening a new index at the same moment."""
+        deadline = time.monotonic() + 30
+        while True:
+            try:
+                self._db.execute("PRAGMA journal_mode=WAL")
+                self._db.executescript(_SCHEMA)
+                return
+            except sqlite3.OperationalError as exc:
+                if "locked" not in str(exc) or time.monotonic() > deadline:
+                    raise
+                time.sleep(0.02)
 
     def close(self) -> None:
         self._db.close()
