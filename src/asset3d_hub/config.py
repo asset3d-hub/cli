@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import secrets
 import shutil
 from contextlib import closing
 from dataclasses import dataclass
@@ -15,6 +14,7 @@ from typing import Any
 import platformdirs
 
 from .errors import AssetsUnavailableError, HubError, UsageError
+from .files import write_text
 from .index import Index
 
 APP = "asset3d-hub"
@@ -48,9 +48,7 @@ def _read(path: Path) -> dict[str, str]:
 
 def _write(path: Path, data: dict[str, str]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_name(f".{path.name}.{secrets.token_hex(6)}.tmp")
-    temp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", "utf-8")
-    temp.replace(path)
+    write_text(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
 
 def _absolute(value: str | os.PathLike[str]) -> Path:

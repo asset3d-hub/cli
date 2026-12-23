@@ -921,15 +921,24 @@ def archive_members(archive: Path) -> list[str]:
     return names
 
 
+def check_unpacked_size(archive: Path, file: zipfile.ZipFile, members: list[str]) -> None:
+    """Refuse a small zip that unpacks to something huge. zipfile stops at the sizes that are listed."""
+    size = sum(file.getinfo(member).file_size for member in members)
+    if size > max(100 * archive.stat().st_size, 100 * 10**6):
+        raise SourceError(f"The downloaded archive would unpack to {human_bytes(size)}, so it was refused.")
+
+
 def extract(archive: Path, temp: Path, specs: list[FileSpec]) -> list[tuple[Path, dict[str, Any]]]:
     """Unpack only the given members. Reading a member to its end makes zipfile check its CRC."""
     out = []
     try:
         with zipfile.ZipFile(archive) as file:
+            check_unpacked_size(archive, file, [spec.archive_member or spec.path for spec in specs])
             for number, spec in enumerate(specs):
                 target = temp / f"{archive.stem}-{number}.member"
                 sha256, size = hashlib.sha256(), 0
-                with file.open(spec.archive_member or spec.path) as source, target.open("wb") as sink:
+                target.unlink(missing_ok=True)
+                with file.open(spec.archive_member or spec.path) as source, target.open("xb") as sink:
                     while chunk := source.read(1 << 20):
                         sha256.update(chunk)
                         size += len(chunk)

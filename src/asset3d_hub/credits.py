@@ -8,7 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from .errors import UsageError
-from .lockfile import refuse_symlink, write_text
+from .files import write_text
+from .lockfile import refuse_symlink
 
 FILENAME = "CREDITS.md"
 _BEGIN = "<!-- asset3d-hub credits: begin (generated, edits here are lost) -->"

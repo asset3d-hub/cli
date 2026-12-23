@@ -227,11 +227,16 @@ class AmbientCG:
 
     def owns_file(self, asset_id: str, file: dict[str, Any]) -> bool:
         parts = urlsplit(file["url"])
-        archive = parse_qs(parts.query).get("file", [""])[0]
+        query = parse_qs(parts.query, keep_blank_values=True)
+        archive = query.get("file", [""])[0]
         return (
             parts.scheme == "https"
             and parts.netloc == "ambientcg.com"
             and parts.path == "/get"
+            and not parts.fragment
+            and list(query) == ["file"]
+            and len(query["file"]) == 1
+            and is_safe_name(archive)
             and archive.startswith(split_id(asset_id)[1] + "_")
             and file.get("archive_member") == file["path"]
         )

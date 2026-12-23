@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import json
-import secrets
 from pathlib import Path
 from typing import Any
 
 from .errors import UsageError
+from .files import write_text
 from .models import LOCK_SCHEMA, TYPES, is_safe_name, is_safe_path, split_id
 
 FILENAME = "asset3d-hub.lock.json"
@@ -73,13 +73,6 @@ def refuse_symlink(path: Path) -> None:
     """A project from someone else could link these files to private ones, to get them copied."""
     if path.is_symlink():
         raise UsageError(f"{path} is a symbolic link. Replace it with a regular file.")
-
-
-def write_text(path: Path, text: str) -> None:
-    temp = path.with_name(f".{path.name}.{secrets.token_hex(6)}.tmp")
-    with temp.open("x", encoding="utf-8", newline="\n") as file:
-        file.write(text)
-    temp.replace(path)
 
 
 def write(project: Path, data: dict[str, Any]) -> None:

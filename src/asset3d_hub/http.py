@@ -14,9 +14,11 @@ import httpx
 
 from . import __version__
 from .errors import ChecksumError, SourceError
+from .files import no_symlink
 
 ATTEMPTS = 5
 MAX_WAIT = 120.0
+MAX_BYTES = 50 * 10**9  # for downloads whose size nobody announced
 PARALLEL_DOWNLOADS = 4
 _RETRY_STATUS = {408, 425, 429, 500, 502, 503, 504}
 
@@ -86,6 +88,8 @@ class Http:
         """Fetch ``url`` into ``part``, resuming what is there. Returns bytes received and the final URL."""
         with self._slots:
             transferred = 0
+            if part.is_symlink():  # someone else who can write to a shared library put it there
+                part.unlink()
             for attempt in range(1, ATTEMPTS + 1):
                 self._stop_if_cancelled(url)
                 have = part.stat().st_size if part.exists() else 0
@@ -123,19 +127,21 @@ class Http:
                                 expected_bytes=expected,
                                 actual_bytes=total,
                             )
-                        with part.open("r+b" if resumed else "wb") as out:
+                        want = expected if expected is not None else total
+                        with open(part, "r+b" if resumed else "wb", opener=no_symlink) as out:  # noqa: PTH123
                             if resumed:
                                 out.seek(start)
                             for chunk in response.iter_bytes():
                                 out.write(chunk)
                                 transferred += len(chunk)
+                                if out.tell() > (MAX_BYTES if want is None else want):
+                                    raise SourceError(f"{self.label} sent more data than expected.", url=url)
                                 self._stop_if_cancelled(url)
                             out.truncate()
                         final = str(response.url)
                 except (httpx.HTTPError, httpx.InvalidURL) as exc:
                     self._retry_or_raise(attempt, url, exc)
                     continue
-                want = expected if expected is not None else total
                 if want is None or part.stat().st_size == want:
                     return transferred, final
                 self._retry_or_raise(attempt, url, SourceError("the connection closed early"))

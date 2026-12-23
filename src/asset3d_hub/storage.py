@@ -16,6 +16,7 @@ from typing import Any
 from filelock import FileLock, Timeout
 
 from .errors import AssetsUnavailableError, UsageError
+from .files import replace, write_text
 from .models import ASSET_SCHEMA, TYPES, is_safe_name, is_safe_path, split_id
 
 WORK_DIR = ".asset3d-hub"
@@ -135,7 +136,7 @@ class AssetStore:
 
     def share(self, path: Path) -> None:
         """Give the group the access it has on the root. Never takes access away."""
-        if os.name != "posix":
+        if os.name != "posix" or path.is_symlink():
             return
         group = stat.S_IMODE(self.root.stat().st_mode) & 0o070
         mode = stat.S_IMODE(path.stat().st_mode)
@@ -146,7 +147,7 @@ class AssetStore:
     def install(self, temp: Path, final: Path) -> None:
         self.make_dir(final.parent)
         self.share(temp)
-        temp.replace(final)
+        replace(temp, final)
 
     # Manifests
 
@@ -161,9 +162,9 @@ class AssetStore:
 
     def save(self, asset_dir: Path, manifest: dict[str, Any]) -> None:
         self.make_dir(asset_dir)
-        temp = asset_dir / f".asset.json.{os.getpid()}.tmp"
-        temp.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", "utf-8")
-        self.install(temp, asset_dir / "asset.json")
+        file = asset_dir / "asset.json"
+        write_text(file, json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+        self.share(file)
 
     def has_file(self, asset_dir: Path, record: dict[str, Any]) -> bool:
         try:

@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import json
 import re
-import secrets
 import time
 from pathlib import Path
 from typing import Any
 
 from .errors import HubError, SourceError
+from .files import write_text
 from .http import Http
 from .models import CatalogEntry
 from .providers.base import Provider
@@ -75,9 +75,7 @@ class Catalog:
 
 def write_json(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_name(f".{path.name}.{secrets.token_hex(6)}.tmp")
-    temp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), "utf-8")
-    temp.replace(path)
+    write_text(path, json.dumps(data, ensure_ascii=False, separators=(",", ":")))
 
 
 # Search

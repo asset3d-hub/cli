@@ -211,12 +211,14 @@ class PolyHaven:
     def owns_file(self, asset_id: str, file: dict[str, Any]) -> bool:
         parts = urlsplit(file["url"])
         name = split_id(asset_id)[1]
-        *folders, filename = parts.path.split("/")
+        *folders, filename = unquote(parts.path).removeprefix("/").split("/")
         return (
             parts.scheme == "https"
             and parts.netloc == "dl.polyhaven.org"
+            and not (parts.query or parts.fragment)
+            and is_safe_path("/".join([*folders, filename]))
             and (name in folders or filename.startswith(name + "_"))
-            and file["path"].rpartition("/")[2] == unquote(filename)
+            and file["path"].rpartition("/")[2] == filename
         )
 
     def page_url(self, asset_id: str) -> str:

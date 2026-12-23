@@ -1,5 +1,6 @@
 """Things that go wrong around the edges: races, interruptions, damaged and half-missing files."""
 
+import hashlib
 import json
 import os
 import shutil
@@ -7,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+import zipfile
 from pathlib import Path
 
 import httpx
@@ -266,3 +268,68 @@ def test_closed_pipe_is_not_an_error(tmp_path):
     run = subprocess.run(command, stdout=write, stderr=subprocess.PIPE, check=False)
     os.close(write)
     assert (run.returncode, run.stderr) == (0, b"")
+
+
+# Hostile files and answers
+
+
+@pytest.mark.skipif(os.name != "posix", reason="creating links needs extra rights on Windows")
+def test_planted_links_are_not_followed(hub, tmp_path):
+    victim = tmp_path / "victim"
+    victim.write_text("precious", "utf-8")
+    victim.chmod(0o600)
+    store = hub._library()[0]
+    for asset_id in (MATERIAL, OTHER):
+        plan = hub._provider(asset_id.partition(":")[0]).plan(
+            hub._http[asset_id.partition(":")[0]], hub._entry(asset_id, []), hub_module.Request()
+        )
+        temp = store.temp_dir(asset_id)
+        temp.mkdir(parents=True)
+        for download in plan.downloads:
+            stem = hashlib.sha256(download.url.encode()).hexdigest()[:16]
+            for name in (f"{stem}.part", f"{stem}-0.member"):
+                (temp / name).symlink_to(victim)
+        assert hub.get(asset_id)["assets"]
+    assert victim.read_text("utf-8") == "precious"
+    assert victim.stat().st_mode & 0o777 == 0o600
+
+
+def test_download_stops_when_a_source_sends_too_much(tmp_path):
+    sent = []
+
+    def endless():
+        for _ in range(10_000):
+            sent.append(1)
+            yield b"x" * 1000
+
+    http = Http("Test", None, httpx.MockTransport(lambda request: httpx.Response(200, content=endless())))
+    with pytest.raises(SourceError, match="more data than expected"):
+        http.download("https://example.com/x", tmp_path / "x.part", 5000)
+    assert len(sent) < 100
+
+
+def test_archive_that_unpacks_to_something_huge_is_refused(tmp_path):
+    archive = tmp_path / "bomb.zip"
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as file:
+        file.writestr("a.jpg", b"\0" * 101_000_000)
+    spec = hub_module.FileSpec("a.jpg", "https://example.com", "other", "jpg", archive_member="a.jpg")
+    with pytest.raises(SourceError, match="unpack"):
+        hub_module.extract(archive, tmp_path, [spec])
+    assert not list(tmp_path.glob("*.member"))
+
+
+@pytest.mark.parametrize(
+    ("asset_id", "url", "path", "ok"),
+    [
+        ("polyhaven:rock", "https://dl.polyhaven.org/a/rock/rock_1k.jpg", "textures/rock_1k.jpg", True),
+        ("polyhaven:rock", "https://dl.polyhaven.org/rock/../evil/x.jpg", "x.jpg", False),
+        ("polyhaven:rock", "https://dl.polyhaven.org/rock/%2e%2e/evil/x.jpg", "x.jpg", False),
+        ("polyhaven:rock", "https://dl.polyhaven.org/a/rock/x.jpg?y=1", "x.jpg", False),
+        ("ambientcg:Rock1", "https://ambientcg.com/get?file=Rock1_1K-JPG.zip", "a.jpg", True),
+        ("ambientcg:Rock1", "https://ambientcg.com/get?file=Rock1_1K-JPG.zip&file=Evil.zip", "a.jpg", False),
+        ("ambientcg:Rock1", "https://ambientcg.com/get?file=Rock1_/../Evil.zip", "a.jpg", False),
+    ],
+)
+def test_lockfile_urls_must_be_plain(hub, asset_id, url, path, ok):
+    provider = hub._provider(asset_id.partition(":")[0])
+    assert provider.owns_file(asset_id, {"url": url, "path": path, "archive_member": path}) is ok
