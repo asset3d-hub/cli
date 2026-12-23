@@ -23,10 +23,10 @@ asset3d-hub search "wooden chair" --type model
 asset3d-hub import polyhaven:venice_sunset ambientcg:PavingStones036 polyhaven:WoodenChair_01 --into scene.blend
 ```
 
-`scene.blend` now has the lighting, the material and the chair. [docs/agents.md](docs/agents.md) has a short script
+`scene.blend` now has the lighting, the material and the chair. [docs/agents.md](https://github.com/asset3d-hub/cli/blob/main/docs/agents.md) has a short script
 that adds a ground and a camera and renders it.
 
-**Using a coding agent?** Point it at [docs/agents.md](docs/agents.md), for example from your `CLAUDE.md` or
+**Using a coding agent?** Point it at [docs/agents.md](https://github.com/asset3d-hub/cli/blob/main/docs/agents.md), for example from your `CLAUDE.md` or
 `AGENTS.md`.
 
 ## Commands
@@ -88,7 +88,7 @@ can use several, each with its own paths. Folders you name yourself must exist, 
 
 ## More
 
-[File formats](docs/formats.md) · [Decisions](docs/decisions.md) · [Contributing](CONTRIBUTING.md) ·
-[Changelog](CHANGELOG.md)
+[File formats](https://github.com/asset3d-hub/cli/blob/main/docs/formats.md) · [Decisions](https://github.com/asset3d-hub/cli/blob/main/docs/decisions.md) · [Contributing](https://github.com/asset3d-hub/cli/blob/main/CONTRIBUTING.md) ·
+[Changelog](https://github.com/asset3d-hub/cli/blob/main/CHANGELOG.md)
 
 MIT licence. Not affiliated with Poly Haven, ambientCG or the Blender Foundation.

@@ -31,6 +31,12 @@ mysource = "my_package:MySource"
 For a source, use the name in the class's `name` attribute as the entry point's name too. It is the prefix of the
 source's asset ids.
 
+## Releasing
+
+Set the version in `src/asset3d_hub/__init__.py` and the date in `CHANGELOG.md`, commit, and wait for CI. Then
+`git tag v0.1.0 && git push origin v0.1.0`. `release.yml` tests, builds and publishes to PyPI. A version can't be
+uploaded twice, even after deleting it.
+
 ## Rules
 
 - Keep it small. Prefer fewer options and fewer dependencies (permissive licences only).
