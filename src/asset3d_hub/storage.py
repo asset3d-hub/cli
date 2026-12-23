@@ -15,8 +15,8 @@ from typing import Any
 
 from filelock import FileLock, Timeout
 
-from .errors import AssetsUnavailableError, UsageError
-from .files import replace, write_text
+from .errors import AssetsUnavailableError, HubError, UsageError
+from .files import is_private, replace, write_text
 from .models import ASSET_SCHEMA, TYPES, is_safe_name, is_safe_path, split_id
 
 WORK_DIR = ".asset3d-hub"
@@ -140,12 +140,14 @@ class AssetStore:
             return
         group = stat.S_IMODE(self.root.stat().st_mode) & 0o070
         # Through a descriptor, so that nobody can swap in a link between the check and the change.
-        handle = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        handle = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         try:
             info = os.fstat(handle)
             mode = stat.S_IMODE(info.st_mode)
             wanted = mode | (group if stat.S_ISDIR(info.st_mode) else group & 0o060)
             if wanted != mode:
+                if not stat.S_ISDIR(info.st_mode) and not is_private(info):
+                    raise HubError(f"Another user is changing {path}, so it was left alone.", path=str(path))
                 os.fchmod(handle, wanted)
         finally:
             os.close(handle)

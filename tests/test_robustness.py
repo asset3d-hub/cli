@@ -317,6 +317,29 @@ def test_planted_links_are_not_followed(hub, tmp_path, link):
     assert victim.stat().st_mode & 0o777 == 0o600
 
 
+@pytest.mark.skipif(os.name != "posix", reason="permissions are only shared on POSIX systems")
+def test_links_swapped_in_at_the_last_moment_are_refused(hub, tmp_path):
+    victim = tmp_path / "victim"
+    victim.write_bytes(b"precious")
+    victim.chmod(0o600)
+    part = tmp_path / "x.part"
+    part.write_bytes(b"abcd")
+
+    def swap(request):
+        part.unlink()
+        part.hardlink_to(victim)
+        return httpx.Response(206, content=b"defgh", headers={"content-range": "bytes 3-7/8"})
+
+    with pytest.raises(SourceError, match="Another user"):
+        Http("Test", None, httpx.MockTransport(swap)).download("https://example.com/x", part, 8)
+    store = hub._library()[0]
+    store.root.chmod(0o770)
+    with pytest.raises(HubError, match="Another user"):
+        store.share(part)
+    assert victim.read_bytes() == b"precious"
+    assert victim.stat().st_mode & 0o777 == 0o600
+
+
 def test_download_stops_when_a_source_sends_too_much(tmp_path):
     sent = []
 

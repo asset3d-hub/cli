@@ -33,12 +33,8 @@ def write_text(path: Path, text: str) -> None:
         raise
 
 
-def is_private_file(path: Path) -> bool:
-    """Whether this is our own regular file with no other name, so writing to it changes nothing else."""
-    try:
-        info = path.lstat()
-    except FileNotFoundError:
-        return False
+def is_private(info: os.stat_result) -> bool:
+    """Whether this is our own regular file with no other name, so changing it changes nothing else."""
     mine = os.name != "posix" or info.st_uid == os.geteuid()
     return stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and mine
 
