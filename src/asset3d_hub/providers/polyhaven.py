@@ -10,6 +10,7 @@ from typing import Any
 from urllib.parse import quote, unquote, urlsplit
 
 from ..errors import SourceError, UsageError
+from ..files import write_text
 from ..http import Http
 from ..models import (
     CatalogEntry,
@@ -25,6 +26,7 @@ from ..models import (
     resolution_key,
     split_id,
 )
+from .base import read_items
 
 API = "https://api.polyhaven.com"
 _TYPES = {"hdris": "hdri", "textures": "material", "models": "model"}
@@ -63,9 +65,11 @@ class PolyHaven:
     def fetch_catalog(self, http: Http) -> list[CatalogEntry]:
         out = []
         for query, asset_type in _TYPES.items():
-            for name, item in http.get_json(f"{API}/assets", {"t": query}).items():
-                if is_safe_name(name):
-                    out.append(self._entry(name, asset_type, item))
+            items = http.get_json(f"{API}/assets", {"t": query}).items()
+            out += read_items(
+                [(name, asset_type, item) for name, item in items if is_safe_name(name)],
+                lambda args: self._entry(*args),
+            )
         return out
 
     def _entry(self, name: str, asset_type: str, item: dict[str, Any]) -> CatalogEntry:
@@ -104,7 +108,7 @@ class PolyHaven:
             raise SourceError(f"{self.label} returned an unexpected file list for {name}.")
         path = self._cache_file(name, revision)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(files, separators=(",", ":")), "utf-8")
+        write_text(path, json.dumps(files, separators=(",", ":")))
         return revision, files
 
     def _cache_file(self, name: str, revision: str) -> Path:

@@ -22,6 +22,7 @@ from ..models import (
     resolution_key,
     split_id,
 )
+from .base import read_items
 
 API = "https://ambientcg.com/api/v3/assets"
 _TYPES = {"material": "material", "hdri": "hdri", "3d-model": "model"}
@@ -72,12 +73,14 @@ class AmbientCG:
             if not page["assets"]:
                 break
             offset += len(page["assets"])
-            for item in page["assets"]:
-                if item.get("type") in _TYPES and is_safe_name(item["id"]):
-                    entry = self._entry(item)
-                    if entry.extra["variants"]:  # a few are listed with nothing to download
-                        out[entry.id] = entry
+            out |= {entry.id: entry for entry in read_items(page["assets"], self._listed)}
         return list(out.values())
+
+    def _listed(self, item: dict[str, Any]) -> CatalogEntry | None:
+        if item.get("type") not in _TYPES or not is_safe_name(item["id"]):
+            return None
+        entry = self._entry(item)
+        return entry if entry.extra["variants"] else None  # a few are listed with nothing to download
 
     def _entry(self, item: dict[str, Any]) -> CatalogEntry:
         variants = {}

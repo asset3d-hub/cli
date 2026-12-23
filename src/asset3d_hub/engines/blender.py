@@ -22,7 +22,7 @@ class Blender:
         self._executable = executable
 
     def _find(self) -> str:
-        name = self._executable or "blender"
+        name = os.path.expanduser(self._executable or "blender")  # noqa: PTH111
         if Path(name).name != name:
             found = shutil.which(os.path.abspath(name))  # noqa: PTH100
         else:

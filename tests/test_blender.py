@@ -194,6 +194,35 @@ def test_replaced_worlds_and_materials_stay_in_the_file(tmp_path, material, mode
     assert seen["materials"] == ["Skin", "Test Stone"]
 
 
+def test_an_object_from_another_file_is_refused(tmp_path, material, model):
+    engine = Blender(None)
+    engine.import_assets(tmp_path / "library.blend", [model], None)
+    scene = tmp_path / "scene.blend"
+    link = f"""
+import bpy
+bpy.ops.wm.read_homefile(use_factory_startup=True, use_empty=True)
+with bpy.data.libraries.load({str(tmp_path / "library.blend")!r}, link=True) as (source, target):
+    target.objects = ["Tri"]
+bpy.context.scene.collection.objects.link(target.objects[0])
+bpy.ops.wm.save_as_mainfile(filepath={str(scene)!r})
+"""
+    subprocess.run(["blender", "-b", "--python-expr", link], capture_output=True, check=True)
+    before = scene.read_bytes()
+    for action in (
+        lambda: engine.check(scene, "Tri"),
+        lambda: engine.import_assets(scene, [material], "Tri"),
+    ):
+        with pytest.raises(UsageError, match=r"linked from .*library\.blend"):
+            action()
+    assert scene.read_bytes() == before
+
+
+def test_home_folder_in_the_blender_path(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / "blender").symlink_to(shutil.which("blender"))
+    assert Blender("~/blender")._find() == str(tmp_path / "blender")
+
+
 def test_check_finds_a_wrong_object_name(tmp_path, model):
     scene = tmp_path / "scene.blend"
     engine = Blender(None)

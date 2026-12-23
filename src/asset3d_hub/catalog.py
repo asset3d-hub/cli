@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import time
 from contextlib import nullcontext
 from pathlib import Path
@@ -29,6 +30,7 @@ class Catalog:
         self._file = folder / "catalog.json"
         self._entries: dict[str, CatalogEntry] | None = None
         self._fetched = 0.0
+        self._lock = threading.Lock()  # so that threads don't all refresh it
         self._failed: tuple[float, str] | None = None  # when a refresh last failed, and the warning about it
 
     def fetched_at(self) -> float | None:
@@ -37,8 +39,13 @@ class Catalog:
         return self._fetched or None
 
     def entries(self, warnings: list[str], refresh: bool = False) -> dict[str, CatalogEntry]:
+        with self._lock:
+            return self._current(warnings, refresh)
+
+    def _current(self, warnings: list[str], refresh: bool) -> dict[str, CatalogEntry]:
         self._read()
-        if self._entries is not None and not refresh and time.time() - self._fetched < MAX_AGE:
+        age = time.time() - self._fetched  # negative if the clock was wrong when it was fetched
+        if self._entries is not None and not refresh and 0 <= age < MAX_AGE:
             return self._entries
         if self._entries is not None and not refresh and self._failed:
             when, warning = self._failed
@@ -60,7 +67,7 @@ class Catalog:
             )
             if self._entries is None:
                 raise SourceError(message, source=self._provider.name) from exc
-            days = (time.time() - self._fetched) / 86400
+            days = max(age, 0) / 86400
             warning = f"Using a {days:.1f}-day-old {self._provider.label} catalogue: {message}"
             self._failed = (time.monotonic(), warning)
             warnings.append(warning)

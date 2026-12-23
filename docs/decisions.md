@@ -41,3 +41,6 @@ Choices made while building v0.1 that the design left open. Newest last.
 | 35 | `import` refuses a scene that is a symbolic link, and names the real file | Blender would replace the link with a new file, and following it could change a file outside the project |
 | 36 | Moving `essentials` takes the current settings along, replacing any in the target, with a warning | Moving back would otherwise bring back old settings |
 | 37 | New folders in `assets` get the group of the `assets` folder | Otherwise sharing works only if the folder has the setgid bit |
+| 38 | Options can't be shortened | A new option could otherwise change what an existing script does |
+| 39 | A catalogue leaves out broken items, unless more than one in ten is broken | One bad item shouldn't disable a source, but a changed format should be reported |
+| 40 | `import --object` refuses linked objects | Blender changes them in memory but doesn't save that |

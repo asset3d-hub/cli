@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from asset3d_hub import SourceError, UsageError
+from asset3d_hub import SourceError, UsageError, __version__
 from asset3d_hub.catalog import search
 from asset3d_hub.models import CatalogEntry, License
 
@@ -85,6 +85,6 @@ def test_one_dead_source_is_a_warning_and_two_are_an_error(hub, make_hub, web):
 
 def test_user_agent(make_hub, web):
     make_hub(app_name="MyApp/2.0").search("rock")
-    assert {r.headers["user-agent"] for r in web.requests} == {"asset3d-hub/0.1.0 MyApp/2.0"}
+    assert {r.headers["user-agent"] for r in web.requests} == {f"asset3d-hub/{__version__} MyApp/2.0"}
     with pytest.raises(UsageError):
         make_hub(app_name="bad\r\nX-Header: 1")

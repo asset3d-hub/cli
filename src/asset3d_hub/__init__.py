@@ -1,6 +1,6 @@
 """Search, download and use CC0 3D assets from one shared local library."""
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 from .errors import (
     AssetsUnavailableError,

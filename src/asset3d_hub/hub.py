@@ -175,6 +175,25 @@ class Hub:
         key = hashlib.sha256(os.path.normcase(target).encode()).hexdigest()[:24]
         return FileLock(folder / f"{key}.lock")
 
+    @contextmanager
+    def _asset_lock(self, asset_id: str, http: Http) -> Iterator[None]:
+        """Wait for other commands to finish with an asset, in steps so that Ctrl-C works while waiting."""
+        lock = self._library()[0].lock(asset_id)
+        waiting = False
+        while True:
+            http.stop_if_cancelled()
+            try:
+                lock.acquire(timeout=0.5 if waiting else 0)
+                break
+            except Timeout:
+                if not waiting:
+                    self._progress(f"Waiting for another download of {asset_id}")
+                waiting = True
+        try:
+            yield
+        finally:
+            lock.release()
+
     # Search
 
     def search(
@@ -289,7 +308,7 @@ class Hub:
         provider = self._provider(split_id(entry.id)[0])
         http = self._http[provider.name]
         store, index = self._library()
-        with store.lock(entry.id):
+        with self._asset_lock(entry.id, http):
             plan = provider.plan(http, entry, request)
             try:
                 result = self._satisfy(provider, http, entry, request, plan)
@@ -311,8 +330,14 @@ class Hub:
         revision = plan.revision
         if revision is None:  # unknown until downloaded, unless we already have the same archive
             urls = {d.url for d in plan.downloads}
-            for _, existing in store.revisions(entry.id, entry.type):
-                if urls <= set(existing.get("archives", {})):
+            for folder, existing in store.revisions(entry.id, entry.type):
+                archives = existing.get("archives", {})
+                # Only if it has every file: one from today's archive might not belong with the others.
+                if urls <= set(archives) and all(
+                    self._present(store, folder, existing, spec)
+                    for url in urls
+                    for spec in provider.members(entry, request, url, archives[url]["members"])
+                ):
                     revision = existing["revision"]
                     break
         manifest = store.load(store.asset_dir(entry.id, entry.type, revision)) if revision else None
@@ -341,7 +366,7 @@ class Hub:
             temp = store.temp_dir(entry.id)
             store.make_dir(temp)
             records: list[tuple[Path, dict[str, Any]]] = []
-            archives: dict[str, Any] = {}
+            unpacked: dict[str, Any] = {}
 
             def run(item: tuple[Download, list[FileSpec] | None]) -> Any:
                 return self._download(provider, http, store, temp, entry, request, revision, *item)
@@ -350,11 +375,11 @@ class Hub:
                 for count, found, specs, archive, final_revision in pool.map(run, todo):
                     transferred += count
                     records += found
-                    archives |= archive
+                    unpacked |= archive
                     revision = revision or final_revision
                     wanted += [s for s in specs if s not in wanted]
             assert revision
-            manifest = self._install(store, entry, provider, revision, records, archives)
+            manifest = self._install(store, entry, provider, revision, records, unpacked)
             shutil.rmtree(temp, ignore_errors=True)
         assert manifest and revision
         by_path = {f["path"]: f for f in manifest["files"]}
@@ -473,6 +498,7 @@ class Hub:
     def _writable_project(self, project: PathLike) -> Path:
         """The project folder, once it's clear that its files can be updated, so nothing is left half done."""
         folder = self._project_dir(project)
+        check_writable(folder)
         lockfile.read(folder)
         credits.check(folder)
         return folder
@@ -528,17 +554,27 @@ class Hub:
             "dropped": [],
         }
         failures: list[tuple[dict[str, Any], HubError]] = []
+
+        def restore(asset: dict[str, Any]) -> tuple[list[str], int] | HubError:
+            if (source := split_id(asset["id"])[0]) not in self._providers:
+                return UsageError(f"{asset['id']} can't be restored: the source {source!r} isn't installed.")
+            try:
+                return self._sync_asset(asset)
+            except (ChecksumError, SourceError) as exc:
+                return exc
+
         with store.using(a["id"] for a in data["assets"]):
-            for asset in data["assets"]:
-                try:
-                    restored, count = self._sync_asset(asset)
-                except (ChecksumError, SourceError) as exc:
-                    gone = isinstance(exc, ReplacedError) or exc.details.get("status") in (404, 410)
+            with self._pool(PARALLEL_DOWNLOADS) as pool:
+                results = list(pool.map(restore, data["assets"]))
+            for asset, result in zip(data["assets"], results, strict=True):
+                if isinstance(result, HubError):
+                    gone = isinstance(result, ReplacedError) or result.details.get("status") in (404, 410)
                     if gone and drop_replaced:
                         out["dropped"].append({"id": asset["id"], "revision": asset["revision"]})
                     else:
-                        failures.append((asset, exc))
+                        failures.append((asset, result))
                     continue
+                restored, count = result
                 out["checked_files"] += len(asset["files"])
                 out["restored"] += [{"id": asset["id"], "path": path} for path in restored]
                 out["downloaded_bytes"] += count
@@ -568,7 +604,7 @@ class Hub:
         provider = self._provider(split_id(asset_id)[0])
         http = self._http[provider.name]
         folder = store.asset_dir(asset_id, asset["type"], revision)
-        with store.lock(asset_id):
+        with self._asset_lock(asset_id, http):
             manifest = store.load(folder)
             recorded = {f["path"]: f["sha256"] for f in manifest["files"]} if manifest else {}
             by_url: dict[str, list[dict[str, Any]]] = {}
@@ -604,20 +640,29 @@ class Hub:
                 store.make_dir(temp)
                 records: list[tuple[Path, dict[str, Any]]] = []
                 archives: dict[str, Any] = {}
-                for url, files in by_url.items():
+                # One after the other, because the first may fetch and cache a list that the rest need.
+                specs = {
+                    url: [provider.describe(http, asset_id, asset["type"], f) for f in files]
+                    for url, files in by_url.items()
+                }
+
+                def run(url: str) -> tuple[int, list[tuple[Path, dict[str, Any]]], dict[str, Any]]:
                     part = temp / f"{hashlib.sha256(url.encode()).hexdigest()[:16]}.part"
                     resumed = part.exists()
                     try:
-                        count, found, archive = self._restore(provider, http, part, asset, url, files)
+                        return self._restore(http, part, asset, url, by_url[url], specs[url])
                     except ChecksumError:
                         part.unlink(missing_ok=True)
                         if not resumed:
                             raise
                         # What was resumed may have been from another version, so start again, once.
-                        count, found, archive = self._restore(provider, http, part, asset, url, files)
-                    transferred += count
-                    records += found
-                    archives |= archive
+                        return self._restore(http, part, asset, url, by_url[url], specs[url])
+
+                with self._pool(PARALLEL_DOWNLOADS) as pool:
+                    for count, found, archive in pool.map(run, by_url):
+                        transferred += count
+                        records += found
+                        archives |= archive
                 manifest = self._install(store, entry, provider, revision, records, archives)
                 shutil.rmtree(temp, ignore_errors=True)
             if unlisted:  # intact files whose manifest is gone, so write it again
@@ -635,15 +680,14 @@ class Hub:
 
     def _restore(
         self,
-        provider: Provider,
         http: Http,
         part: Path,
         asset: dict[str, Any],
         url: str,
         files: list[dict[str, Any]],
+        specs: list[FileSpec],
     ) -> tuple[int, list[tuple[Path, dict[str, Any]]], dict[str, Any]]:
         """Download one lockfile URL and prove that the result is what the lockfile describes."""
-        specs = [provider.describe(http, asset["id"], asset["type"], f) for f in files]
         in_archive = any(f.get("archive_member") for f in files)
         replaced = f"The source has replaced {asset['id']}, so the version in the lockfile can't be restored."
         try:
@@ -712,6 +756,7 @@ class Hub:
             )
         if scene.is_symlink():
             raise UsageError(f"{scene} is a link. Give the real file instead: {scene.resolve()}")
+        check_writable(scene.parent)
         folder = self._writable_project(project if project is not None else scene.parent)
         point = next(iter(entry_points(group="asset3d_hub.engines", name=engine)), None)
         if point is None:
@@ -969,7 +1014,8 @@ def missing_maps(asked: list[str] | None, used: list[dict[str, Any]]) -> list[st
 
 def sync_error(failures: list[tuple[dict[str, Any], HubError]], out: dict[str, Any]) -> HubError:
     """One error for every asset that couldn't be restored."""
-    kind = ChecksumError if any(isinstance(exc, ChecksumError) for _, exc in failures) else SourceError
+    kinds = (ChecksumError, SourceError, UsageError)
+    kind = next(k for k in kinds if any(isinstance(exc, k) for _, exc in failures))
     message = " ".join(exc.message for _, exc in failures)
     if any(isinstance(exc, ReplacedError) for _, exc in failures):
         message += " Import the asset again to get the new version, then run sync with --drop-replaced."
@@ -979,6 +1025,11 @@ def sync_error(failures: list[tuple[dict[str, Any], HubError]], out: dict[str, A
         f"{message} Everything else in the lockfile is in place.",
         **{**details, "failed": failed, "restored": out["restored"], "dropped": out["dropped"]},
     )
+
+
+def check_writable(folder: Path) -> None:
+    if not os.access(folder, os.W_OK):
+        raise UsageError(f"The folder {folder} is not writable.", path=str(folder))
 
 
 def unique(ids: str | Iterable[str]) -> list[str]:

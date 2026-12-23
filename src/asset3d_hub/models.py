@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 from dataclasses import asdict, dataclass, field
-from pathlib import PurePosixPath
 from typing import Any
 
 from .errors import UsageError
@@ -24,6 +23,8 @@ SRGB_ROLES = frozenset({"base_color", "emission"})
 
 _SOURCE = re.compile(r"[a-z0-9][a-z0-9_-]*")
 _NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
+#: What Windows reads as something else: device names, and endings and characters that it drops or refuses.
+_NOT_ON_WINDOWS = re.compile(r"(?:con|prn|aux|nul|com\d|lpt\d)(?:\..*)?|.*[. ]|.*[\x00-\x1f].*", re.I | re.S)
 
 
 @dataclass
@@ -141,16 +142,14 @@ def split_id(asset_id: str) -> tuple[str, str]:
 
 
 def is_safe_name(name: str) -> bool:
-    return bool(_NAME.fullmatch(name)) and not name.endswith(".")
+    return bool(_NAME.fullmatch(name)) and not _NOT_ON_WINDOWS.fullmatch(name)
 
 
 def is_safe_path(path: str) -> bool:
     """True if a relative POSIX path stays inside its folder on every operating system."""
-    if not path or "\\" in path or ":" in path or "\0" in path or path.startswith("/"):
+    if "\\" in path or ":" in path:
         return False
-    return (
-        all(part not in ("", ".", "..") for part in path.split("/")) and not PurePosixPath(path).is_absolute()
-    )
+    return all(part and not _NOT_ON_WINDOWS.fullmatch(part) for part in path.split("/"))
 
 
 def is_manifest(data: Any) -> bool:

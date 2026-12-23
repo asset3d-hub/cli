@@ -11,6 +11,7 @@ import time
 import zipfile
 from pathlib import Path
 
+import conftest
 import httpx
 import pytest
 
@@ -18,6 +19,7 @@ from asset3d_hub import ChecksumError, Hub, HubError, SourceError, UsageError
 from asset3d_hub import hub as hub_module
 from asset3d_hub.http import Http
 from asset3d_hub.index import Index
+from asset3d_hub.models import is_safe_path
 from asset3d_hub.providers.polyhaven import PolyHaven
 
 MATERIAL = "polyhaven:aerial_asphalt_01"
@@ -613,3 +615,141 @@ def test_a_linked_scene_is_refused(hub, web, project, fake_engine):
     with pytest.raises(UsageError, match=r"real\.blend"):
         hub.import_assets(MATERIAL, project / "s.blend")
     assert not web.downloads()
+
+
+# Waiting, partial failures and odd catalogues
+
+
+def test_ctrl_c_works_while_waiting_for_another_command(make_hub):
+    messages = []
+    hub, other = make_hub(progress=messages.append), make_hub()
+    entry = hub._entry(MATERIAL, [])
+    http = hub._http["polyhaven"]
+    with other._library()[0].lock(MATERIAL):
+        threading.Timer(0.2, http.cancel).start()
+        started = time.monotonic()
+        with pytest.raises(SourceError, match="Interrupted"):
+            hub._fetch(entry, hub_module.Request(), [])
+        assert time.monotonic() - started < 5
+    assert "Waiting" in messages[0]
+    http.resume()
+    assert hub.get(MATERIAL)["assets"]
+
+
+def test_a_missing_source_does_not_block_sync(hub, project):
+    hub.get([OTHER, MATERIAL], project=project)
+    path = project / "asset3d-hub.lock.json"
+    lock = json.loads(path.read_text("utf-8"))
+    lock["assets"].insert(0, {**lock["assets"][0], "id": "plugin:thing"})
+    path.write_text(json.dumps(lock), "utf-8")
+    lose_library(hub)
+    with pytest.raises(UsageError, match="'plugin' isn't installed") as caught:
+        hub.sync(project, drop_replaced=True)
+    assert {f["id"] for f in caught.value.details["restored"]} == {MATERIAL, OTHER}
+    assert json.loads(path.read_text("utf-8")) == lock
+
+
+def test_sync_downloads_in_parallel(hub, web, project, monkeypatch):
+    model = "polyhaven:ArmChair_01"
+    hub.get([model, OTHER], project=project)
+    lose_library(hub)
+    running, most, guard = 0, 0, threading.Lock()
+    real = type(web).__call__
+
+    def slow(self, request):
+        nonlocal running, most
+        if request.url.host != "dl.polyhaven.org":
+            return real(self, request)
+        with guard:
+            running += 1
+            most = max(most, running)
+        time.sleep(0.1)
+        with guard:
+            running -= 1
+        return real(self, request)
+
+    monkeypatch.setattr(type(web), "__call__", slow)
+    assert {r["id"] for r in hub.sync(project)["restored"]} == {model, OTHER}
+    assert 1 < most <= 4
+
+
+def test_versions_do_not_mix_when_the_source_hides_them(hub, web):
+    web.hide_suffix = True
+    old = hub.get("ambientcg:Rock064")["assets"][0]
+    Path(old["files"][0]["absolute_path"]).unlink()
+    same = hub.get("ambientcg:Rock064")["assets"][0]
+    assert (same["revision"], same["files"]) == (old["revision"], old["files"])
+    Path(old["files"][0]["absolute_path"]).unlink()
+    web.version = {"Rock064": "v2"}
+    new = hub.get("ambientcg:Rock064")["assets"][0]
+    assert new["revision"] != old["revision"]
+    assert len(new["files"]) == len(old["files"])
+
+
+def test_one_broken_catalogue_item_is_left_out(make_hub, monkeypatch, tmp_path):
+    real = conftest.recorded
+    broken = {}
+
+    def recorded(name):
+        data = real(name)
+        if name == "polyhaven_textures":
+            for item in list(data.values())[: broken["count"]]:
+                del item["files_hash"]
+        if name == "ambientcg_assets":
+            data["assets"][0]["downloads"][0]["attributes"] = None
+        return data
+
+    monkeypatch.setattr(conftest, "recorded", recorded)
+    broken["count"] = 1
+    out = make_hub().search("", limit=1000)
+    assert not out["warnings"]
+    assert {r["id"].partition(":")[0] for r in out["results"]} == {"polyhaven", "ambientcg"}
+    broken["count"] = 3
+    with pytest.raises(SourceError, match="changed its catalogue format"):
+        make_hub(essentials=tmp_path / "new").search("", source="polyhaven")
+
+
+def test_a_catalogue_from_the_future_is_fetched_again(hub, make_hub, web):
+    hub.search("rock")
+    for file in (hub.settings.essentials / "cache").glob("*/catalog.json"):
+        data = json.loads(file.read_text("utf-8"))
+        file.write_text(json.dumps({**data, "fetched_at": time.time() + 10**8}), "utf-8")
+    count = len(web.requests)
+    make_hub().search("rock")
+    assert len(web.requests) == 2 * count
+
+
+@pytest.mark.skipif(os.name != "posix" or os.geteuid() == 0, reason="needs folder permissions")
+def test_folders_that_cannot_be_written_are_found_first(hub, web, project, tmp_path, fake_engine):
+    fake_engine(lambda assets: None)
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    locked.chmod(0o555)
+    try:
+        with pytest.raises(UsageError, match="not writable"):
+            hub.import_assets(MATERIAL, locked / "s.blend", project=project)
+        with pytest.raises(UsageError, match="not writable"):
+            hub.get(MATERIAL, project=locked)
+    finally:
+        locked.chmod(0o755)
+    assert not web.requests
+
+
+@pytest.mark.parametrize(
+    ("path", "ok"),
+    [
+        ("textures/a_1k.jpg", True),
+        ("console/com10.jpg", True),
+        (".. /a", False),
+        ("a/... /b", False),
+        ("CON.jpg", False),
+        ("a/nul", False),
+        ("a.", False),
+        ("a\nb", False),
+        ("a//b", False),
+        ("/a", False),
+        ("", False),
+    ],
+)
+def test_paths_must_be_safe_on_windows_too(path, ok):
+    assert is_safe_path(path) is ok

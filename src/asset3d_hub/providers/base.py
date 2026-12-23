@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar
 
 from ..http import Http
 from ..models import CatalogEntry, FileSpec, Plan, Request
+
+T = TypeVar("T")
 
 
 class Provider(Protocol):
@@ -40,6 +43,24 @@ class Provider(Protocol):
 
     def page_url(self, asset_id: str) -> str:
         """The asset's web page."""
+
+
+def read_items(items: Iterable[T], read: Callable[[T], CatalogEntry | None]) -> list[CatalogEntry]:
+    """Read a catalogue's items, leaving out the odd broken one. Many broken ones mean the format changed."""
+    out, total, broken = [], 0, 0
+    problem: Exception | None = None
+    for item in items:
+        total += 1
+        try:
+            entry = read(item)
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            broken, problem = broken + 1, exc
+            continue
+        if entry:
+            out.append(entry)
+    if problem and broken > max(1, total // 10):
+        raise problem
+    return out
 
 
 def attribution(name: str, authors: list[dict[str, str]], label: str, spdx: str) -> str:

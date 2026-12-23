@@ -25,20 +25,32 @@ exit codes:
 
 
 class _Parser(argparse.ArgumentParser):
+    def __init__(self, **kwargs: Any) -> None:
+        # Without shortened options, adding an option later can't change what an existing script does.
+        super().__init__(**{"allow_abbrev": False, **kwargs})
+
     def error(self, message: str) -> NoReturn:
         raise UsageError(f"{message} (see {self.prog} --help)")
 
 
-def build_parser() -> argparse.ArgumentParser:
-    common = _Parser(add_help=False)
+def _common_options(**kwargs: Any) -> argparse.ArgumentParser:
+    common = _Parser(add_help=False, **kwargs)
     group = common.add_argument_group("common options")
-    group.add_argument("--json", action="store_true", help="print one JSON object, also for errors")
+    group.add_argument(
+        "--json", action="store_const", const=True, help="print one JSON object, also for errors"
+    )
     group.add_argument("--essentials", metavar="DIR", help="folder for config, index and caches")
     group.add_argument("--assets", metavar="DIR", help="folder for downloaded assets")
     group.add_argument("--blender", metavar="PATH", help="Blender executable")
     group.add_argument("--app-name", metavar="NAME", help="your product's name, sent to sources")
+    return common
 
+
+def build_parser() -> argparse.ArgumentParser:
+    # These work before and after the command. After it they have no default, which would undo the one before.
+    common = _common_options(argument_default=argparse.SUPPRESS)
     parser = _Parser(
+        parents=[_common_options()],
         prog="asset3d-hub",
         description="Search Poly Haven and ambientCG, download assets into one library, use them in Blender.",
         epilog=EXIT_CODES,
@@ -258,6 +270,7 @@ def main(argv: list[str] | None = None) -> int:
     as_json = "--json" in argv
     try:
         args = build_parser().parse_args(argv)
+        as_json = bool(args.json)
         with Hub(
             essentials=args.essentials,
             assets=args.assets,

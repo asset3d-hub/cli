@@ -2,6 +2,20 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## 0.1.1 (2026-12-23)
+
+- `sync` downloads up to 4 files per source at once, and restores the rest if a plugin's source isn't installed.
+- `import --object` refuses an object that is linked from another file. It used to report success without effect.
+- Ctrl-C works while waiting for another command that is downloading the same asset, and the wait is announced.
+- `--json` and the other common options also work before the command.
+- Shortened options, such as `--js` for `--json`, are no longer accepted.
+- One broken item no longer makes a source's whole catalogue unusable, and a wrong clock can't stop its refresh.
+- Versions of an ambientCG asset can't mix in one folder if its download links stop showing the version.
+- Folders that can't be written are reported before anything is downloaded.
+- `~` works in every way of setting the Blender path.
+- File names that Windows can't use safely are refused.
+- The package includes its type hints, and requires httpx older than 1.0.
+
 ## 0.1.0 (2026-12-23)
 
 First version.

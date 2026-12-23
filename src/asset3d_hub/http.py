@@ -67,9 +67,9 @@ class Http:
         finally:
             self._attempts = ATTEMPTS
 
-    def _stop_if_cancelled(self, url: str) -> None:
+    def stop_if_cancelled(self, url: str | None = None) -> None:
         if self._cancelled.is_set():
-            raise SourceError("Interrupted.", url=url)
+            raise SourceError("Interrupted.", **({"url": url} if url else {}))
 
     def get_json(self, url: str, params: dict[str, Any] | None = None) -> Any:
         response = self._request("GET", url, params=params, follow_redirects=True)
@@ -84,7 +84,7 @@ class Http:
 
     def _request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
         for attempt in range(1, ATTEMPTS + 1):
-            self._stop_if_cancelled(url)
+            self.stop_if_cancelled(url)
             try:
                 response = self._client.request(method, url, **kwargs)
             except (httpx.HTTPError, httpx.InvalidURL) as exc:
@@ -103,7 +103,7 @@ class Http:
         with self._slots:
             transferred = 0
             for attempt in range(1, ATTEMPTS + 1):
-                self._stop_if_cancelled(url)
+                self.stop_if_cancelled(url)
                 if os.path.lexists(part) and not is_private(part.lstat()):
                     part.unlink()  # someone else who can write to a shared library put it there
                 have = part.stat().st_size if part.exists() else 0
@@ -155,7 +155,7 @@ class Http:
                                 transferred += len(chunk)
                                 if out.tell() > (MAX_BYTES if want is None else want):
                                     raise SourceError(f"{self.label} sent more data than expected.", url=url)
-                                self._stop_if_cancelled(url)
+                                self.stop_if_cancelled(url)
                             out.truncate()
                         final = str(response.url)
                 except (httpx.HTTPError, httpx.InvalidURL) as exc:

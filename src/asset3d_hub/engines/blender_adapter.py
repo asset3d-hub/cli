@@ -300,13 +300,20 @@ def run(job):
     scene = bpy.context.scene
     target = None
     if job["object"]:
-        target = bpy.data.objects.get(job["object"])
+        found = [o for o in bpy.data.objects if o.name == job["object"]]
+        target = next((o for o in found if o.library is None), found[0] if found else None)
         if target is None:
             raise BadUsage(
                 f"The scene has no object named {job['object']!r}.", available=sorted(names(bpy.data.objects))
             )
         if not hasattr(target.data, "materials"):
             raise BadUsage(f"{target.name} is a {target.type.lower()} object, which can't have a material.")
+        library = target.library or target.data.library
+        if library:  # Blender would show the change but not save it
+            raise BadUsage(
+                f"{target.name} is linked from {library.filepath}, so its material can't be changed here. "
+                "Change it in that file, or make it local first."
+            )
 
     if job["check"]:
         return {}

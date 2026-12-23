@@ -90,3 +90,18 @@ def test_gc_prints_the_plan_and_warning(run):
     assert "would delete" in out
     assert "Nothing was deleted" in out
     assert "missing textures" in err
+
+
+def test_common_options_work_before_and_after_the_command(run, tmp_path):
+    code, out, _ = run("--json", "--app-name", "MyApp", "config")
+    settings = json.loads(out)["settings"]
+    assert code == 0
+    assert settings["app_name"] == {"value": "MyApp", "origin": "argument"}
+    assert settings["assets"]["value"] == str(tmp_path / "assets")
+    code, out, _ = run("--json", "get", "polyhaven:nope")
+    assert (code, json.loads(out)["ok"]) == (3, False)
+
+
+@pytest.mark.parametrize("argv", [["config", "--js"], ["gc", "--appl"], ["gc", "--incl"]])
+def test_shortened_options_are_refused(run, argv):
+    assert run(*argv)[0] == 2
